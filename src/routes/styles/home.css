@@ -16,6 +16,7 @@
   }
   .badge.green { color: var(--success); background: color-mix(in srgb, var(--success) 10%, transparent); }
   .badge.red { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+  .badge.amber { color: var(--warning); background: color-mix(in srgb, var(--warning) 10%, transparent); }
   .badge.blue { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
   .hero-balance {
     margin-top: 4px;
@@ -38,6 +39,8 @@
   .usage-bar > div { height: 100%; transition: width var(--motion-base) var(--ease); }
   .seg-fixed { background: var(--fg); border-radius: var(--radius-pill) 0 0 var(--radius-pill); }
   .seg-variable { background: var(--accent); border-radius: 0 var(--radius-pill) var(--radius-pill) 0; }
+  .usage-bar.status-tight .seg-variable { background: var(--warning); }
+  .usage-bar.status-over .seg-fixed, .usage-bar.status-over .seg-variable { background: var(--danger); }
   .usage-meta {
     display: flex;
     align-items: center;

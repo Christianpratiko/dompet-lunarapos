@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import { readFile } from 'node:fs/promises';
 import { pool, waitForDb } from './db.mjs';
 import { authRouter, authCallbackRouter } from './routes/auth.mjs';
@@ -11,6 +12,8 @@ import { ensureHouseholdAccounts } from './seed.mjs';
 
 const app = express();
 
+// The bundle is served uncompressed otherwise: ~4.5x smaller over the wire for JS/CSS/JSON.
+app.use(compression());
 // Receipt scans carry a base64 image; mounted before the smaller global parser.
 app.use('/api/ai', express.json({ limit: '8mb' }), aiRouter(pool));
 app.use(express.json({ limit: '256kb' }));

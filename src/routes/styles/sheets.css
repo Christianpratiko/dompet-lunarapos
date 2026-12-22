@@ -288,6 +288,8 @@
     margin-top: 1px;
   }
   .install-note { font-size: 0.75rem; color: var(--meta); line-height: 1.45; padding: 0 4px; }
+  .install-steps { padding-block: 4px; }
+  .install-steps .install-step + .install-step { border-top: 1px solid var(--border-soft); }
 
   .year-row {
     background: var(--bg);

@@ -122,4 +122,5 @@
   .x-btn:hover { background: var(--danger); color: #fff; }
   .row-status.blue, .row-sub.blue { color: var(--accent); font-weight: 500; }
   .row-status.red, .row-sub.red { color: var(--danger); font-weight: 500; }
+  .row-status.amber, .row-sub.amber { color: var(--warning); font-weight: 500; }
 

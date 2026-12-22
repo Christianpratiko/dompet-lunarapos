@@ -1,6 +1,6 @@
 /* App-shell cache only. Budget data lives in the API/Postgres, never cached here.
    Network-first so a rebuilt deploy is never hidden behind a stale shell. */
-const CACHE = 'dompet-shell-v9';
+const CACHE = 'dompet-shell-v10';
 const SHELL = ['/', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -21,6 +21,24 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) return;
+
+  // Hashed build assets never change for a given URL: cache-first avoids refetching on every launch.
+  if (url.pathname.startsWith('/_app/immutable/')) {
+    event.respondWith(
+      caches.match(request).then(
+        (hit) =>
+          hit ||
+          fetch(request).then((res) => {
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(CACHE).then((c) => c.put(request, copy));
+            }
+            return res;
+          })
+      )
+    );
+    return;
+  }
 
   event.respondWith(
     fetch(request)

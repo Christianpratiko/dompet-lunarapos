@@ -45,6 +45,7 @@
   .mode-pill { font-size: 0.625rem; font-weight: 500; color: var(--meta); background: var(--surface-warm); padding: 2px 10px; border-radius: var(--radius-pill); white-space: nowrap; flex: none; }
   .kantong-main { display: block; margin-top: 12px; }
   .kantong-amount { display: block; margin-top: 2px; font-size: 1.5625rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; }
+  .kantong-card .mini-bar { margin-top: 12px; }
   .kantong-stats {
     display: grid;
     grid-template-columns: 1fr 1fr;

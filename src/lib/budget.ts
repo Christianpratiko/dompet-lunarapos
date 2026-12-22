@@ -16,6 +16,22 @@ export interface PlanSummary {
   variableBarPct: number;
 }
 
+export type BudgetStatus = 'empty' | 'safe' | 'tight' | 'over';
+
+export interface BudgetStatusInfo {
+  status: BudgetStatus;
+  /** Short label shown next to the figure; the text is the source of truth, color only reinforces it. */
+  label: string;
+}
+
+/** Warn from 80% used; over budget once spending exceeds the plan. Planned 0 with no spending is "kosong". */
+export function budgetStatus(planned: number, actual: number): BudgetStatusInfo {
+  if (planned <= 0) return actual > 0 ? { status: 'over', label: 'lewat' } : { status: 'empty', label: 'kosong' };
+  if (actual > planned) return { status: 'over', label: 'lewat' };
+  if (actual / planned >= 0.8) return { status: 'tight', label: 'tipis' };
+  return { status: 'safe', label: 'aman' };
+}
+
 export function byGroup(categories: Category[], group: Category['group']): Category[] {
   return categories.filter((c) => c.group === group).sort((a, b) => a.sortOrder - b.sortOrder);
 }

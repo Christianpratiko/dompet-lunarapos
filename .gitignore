@@ -7,3 +7,5 @@ build
 
 # env / secrets
 .env
+server/demo-data.mjs
+server/demo-excel.mjs

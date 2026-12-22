@@ -17,15 +17,6 @@
   import KantongView from '$lib/components/views/KantongView.svelte';
   import PlanView from '$lib/components/views/PlanView.svelte';
   import OnboardingView from '$lib/components/views/OnboardingView.svelte';
-  import AddTransactionSheet from '$lib/components/sheets/AddTransactionSheet.svelte';
-  import DetailSheet from '$lib/components/sheets/DetailSheet.svelte';
-  import PlanItemSheet from '$lib/components/sheets/PlanItemSheet.svelte';
-  import KantongSheet from '$lib/components/sheets/KantongSheet.svelte';
-  import KantongEditSheet from '$lib/components/sheets/KantongEditSheet.svelte';
-  import FixedActualSheet from '$lib/components/sheets/FixedActualSheet.svelte';
-  import MonthSheet from '$lib/components/sheets/MonthSheet.svelte';
-  import FamilySheet from '$lib/components/sheets/FamilySheet.svelte';
-  import InstallSheet from '$lib/components/sheets/InstallSheet.svelte';
   import type { Category, CategoryGroup } from '$lib/types';
 
   type Tab = 'home' | 'kantong' | 'plan';
@@ -248,42 +239,60 @@
     {/if}
 
     {#if activeDetail}
-      <DetailSheet category={activeDetail} onClose={() => (detailCatId = null)} onAdd={openAddForCategory} />
+      {#await import('$lib/components/sheets/DetailSheet.svelte') then { default: DetailSheet }}
+        <DetailSheet category={activeDetail} onClose={() => (detailCatId = null)} onAdd={openAddForCategory} />
+      {/await}
     {/if}
     {#if addOpen}
-      <AddTransactionSheet
-        prefillCategory={addPrefillCategory}
-        prefillSource={addPrefillSource}
-        onClose={() => (addOpen = false)}
-      />
+      {#await import('$lib/components/sheets/AddTransactionSheet.svelte') then { default: AddTransactionSheet }}
+        <AddTransactionSheet
+          prefillCategory={addPrefillCategory}
+          prefillSource={addPrefillSource}
+          onClose={() => (addOpen = false)}
+        />
+      {/await}
     {/if}
     {#if planOpen}
-      <PlanItemSheet type={planType} onClose={() => (planOpen = false)} />
+      {#await import('$lib/components/sheets/PlanItemSheet.svelte') then { default: PlanItemSheet }}
+        <PlanItemSheet type={planType} onClose={() => (planOpen = false)} />
+      {/await}
     {/if}
     {#if kantongOpen}
-      <KantongSheet
-        onClose={() => (kantongOpen = false)}
-        onCreated={(k) => (activeKantongId = k.id)}
-      />
+      {#await import('$lib/components/sheets/KantongSheet.svelte') then { default: KantongSheet }}
+        <KantongSheet
+          onClose={() => (kantongOpen = false)}
+          onCreated={(k) => (activeKantongId = k.id)}
+        />
+      {/await}
     {/if}
     {#if editKantong}
-      <KantongEditSheet
-        kantong={editKantong}
-        onClose={() => (kantongEditId = null)}
-        onDeleted={() => (activeKantongId = null)}
-      />
+      {#await import('$lib/components/sheets/KantongEditSheet.svelte') then { default: KantongEditSheet }}
+        <KantongEditSheet
+          kantong={editKantong}
+          onClose={() => (kantongEditId = null)}
+          onDeleted={() => (activeKantongId = null)}
+        />
+      {/await}
     {/if}
     {#if fixedCat}
-      <FixedActualSheet category={fixedCat} onClose={() => (fixedId = '')} />
+      {#await import('$lib/components/sheets/FixedActualSheet.svelte') then { default: FixedActualSheet }}
+        <FixedActualSheet category={fixedCat} onClose={() => (fixedId = '')} />
+      {/await}
     {/if}
     {#if monthOpen}
-      <MonthSheet currentMonth={data.month} onClose={() => (monthOpen = false)} onSelect={changeMonthTo} />
+      {#await import('$lib/components/sheets/MonthSheet.svelte') then { default: MonthSheet }}
+        <MonthSheet currentMonth={data.month} onClose={() => (monthOpen = false)} onSelect={changeMonthTo} />
+      {/await}
     {/if}
     {#if familyOpen && data.household}
-      <FamilySheet onClose={() => (familyOpen = false)} onActiveChanged={handleHouseholdChanged} />
+      {#await import('$lib/components/sheets/FamilySheet.svelte') then { default: FamilySheet }}
+        <FamilySheet onClose={() => (familyOpen = false)} onActiveChanged={handleHouseholdChanged} />
+      {/await}
     {/if}
     {#if installOpen}
-      <InstallSheet onClose={() => (installOpen = false)} />
+      {#await import('$lib/components/sheets/InstallSheet.svelte') then { default: InstallSheet }}
+        <InstallSheet onClose={() => (installOpen = false)} />
+      {/await}
     {/if}
     <ConfirmSheet />
   </div>

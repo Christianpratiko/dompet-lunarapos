@@ -1,7 +1,7 @@
 <script lang="ts">
   import { setFixedActual } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
-  import { categoryActual } from '$lib/budget';
+  import { categoryActual, budgetStatus } from '$lib/budget';
   import type { PlanSummary } from '$lib/budget';
   import { formatNumber } from '$lib/money';
   import type { BudgetState, Category } from '$lib/types';
@@ -24,6 +24,8 @@
 
   let homeFilter = $state<'all' | 'fixed' | 'variable'>('all');
   let busyFixedId = $state<string | null>(null);
+
+  const usageStatus = $derived(budgetStatus(summary.totalPlanned, summary.totalActual));
 
   const allocationBadge = $derived.by(() => {
     const s = summary;
@@ -62,7 +64,7 @@
     </div>
 
     <div class="usage-bar-wrap">
-      <div class="usage-bar" role="progressbar" aria-valuenow={Math.min(100, summary.pctUsed)} aria-valuemin="0" aria-valuemax="100" aria-label="Pemakaian anggaran">
+      <div class="usage-bar status-{usageStatus.status}" role="progressbar" aria-valuenow={Math.min(100, summary.pctUsed)} aria-valuemin="0" aria-valuemax="100" aria-label="Pemakaian anggaran">
         <div class="seg-fixed" style="width: {summary.fixedBarPct}%"></div>
         <div class="seg-variable" style="width: {summary.variableBarPct}%"></div>
       </div>
@@ -71,7 +73,7 @@
           <span><i class="dot-ink"></i>Tetap</span>
           <span><i class="dot-blue"></i>Harian</span>
         </div>
-        <span class="tnum">{summary.pctUsed}% terpakai</span>
+        <span class="tnum">{summary.pctUsed}% terpakai · {usageStatus.label}</span>
       </div>
     </div>
 
@@ -124,7 +126,7 @@
             </div>
             <button type="button" class="row-right as-button" onclick={() => onFixed(item)}>
               <span class="row-amount">Rp {formatNumber(actual)}</span>
-              <span class="row-status" class:blue={variance > 0} class:red={variance < 0}>
+              <span class="row-status" class:blue={variance > 0} class:red={variance < 0} class:amber={variance === 0 && budgetStatus(item.planned, actual).status === 'tight'}>
                 {item.planned === 0
                   ? 'Rp 0'
                   : variance > 0
@@ -154,6 +156,7 @@
           {@const actual = txs.reduce((s, t) => s + t.amount, 0)}
           {@const variance = cat.planned - actual}
           {@const pct = cat.planned > 0 ? Math.min(100, Math.round((actual / cat.planned) * 100)) : 0}
+          {@const status = budgetStatus(cat.planned, actual).status}
           <button type="button" class="var-row" onclick={() => onDetail(cat.id)}>
             <span class="var-top">
               <span class="var-left">
@@ -172,7 +175,7 @@
               </span>
             </span>
             <span class="mini-bar">
-              <span class="mini-fill {variance < 0 ? 'red' : pct >= 80 ? 'amber' : 'blue'}" style="width: {pct}%"></span>
+              <span class="mini-fill {status === 'over' ? 'red' : status === 'tight' ? 'amber' : 'blue'}" style="width: {pct}%"></span>
             </span>
           </button>
         {:else}

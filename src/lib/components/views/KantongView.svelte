@@ -2,7 +2,7 @@
   import { deleteKantongLog } from '$lib/stores/budget.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
-  import { kantongStats } from '$lib/budget';
+  import { kantongStats, budgetStatus } from '$lib/budget';
   import { formatNumber, shortDate } from '$lib/money';
   import type { BudgetState, Kantong, KantongLog } from '$lib/types';
 
@@ -53,18 +53,24 @@
     <div class="kantong-carousel">
       {#each data.kantongs as k (k.id)}
         {@const stats = kantongStats(k)}
+        {@const status = budgetStatus(stats.planned, stats.actual)}
+        {@const pct = stats.planned > 0 ? Math.min(100, Math.round((stats.actual / stats.planned) * 100)) : 0}
         <button type="button" class="kantong-card" class:active={activeKantong?.id === k.id} onclick={() => selectKantong(k.id)}>
           <span class="kantong-top">
             <span class="kantong-name">
               <span class="color-dot" style="background: {k.color}"></span>
               {k.name}
             </span>
+            <span class="badge {status.status === 'over' ? 'red' : status.status === 'tight' ? 'amber' : status.status === 'safe' ? 'green' : 'blue'}">{status.label}</span>
           </span>
           <span class="kantong-main">
             <span class="row-sub">Sisa Saldo</span>
             <span class="kantong-amount" class:negative={stats.remaining < 0}>
               {stats.remaining < 0 ? '-' : ''}Rp {formatNumber(Math.abs(stats.remaining))}
             </span>
+          </span>
+          <span class="mini-bar" aria-hidden="true">
+            <span class="mini-fill {status.status === 'over' ? 'red' : status.status === 'tight' ? 'amber' : 'blue'}" style="width: {pct}%"></span>
           </span>
           <span class="kantong-stats">
             <span>
