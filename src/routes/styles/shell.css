@@ -5,9 +5,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 16px 20px 12px;
-    background: color-mix(in srgb, var(--surface-warm) 82%, transparent);
-    backdrop-filter: saturate(180%) blur(20px);
-    -webkit-backdrop-filter: saturate(180%) blur(20px);
+    background: var(--surface-warm);
     border-bottom: 1px solid color-mix(in srgb, var(--fg) 6%, transparent);
     z-index: 20;
   }
