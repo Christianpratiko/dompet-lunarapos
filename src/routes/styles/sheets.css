@@ -248,6 +248,18 @@
   .add-foot .primary-btn { padding: 13px 18px; }
 
   .head-spacer { font-size: 0.875rem; visibility: hidden; }
+  .sheet-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 140px;
+    padding: 24px;
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .sheet-loading .spinner { color: var(--accent); }
   .install-panel {
     display: flex;
     align-items: center;

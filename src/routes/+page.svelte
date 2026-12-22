@@ -13,6 +13,7 @@
   import TabBar from '$lib/components/TabBar.svelte';
   import Toast from '$lib/components/Toast.svelte';
   import ConfirmSheet from '$lib/components/ConfirmSheet.svelte';
+  import SheetPending from '$lib/components/SheetPending.svelte';
   import HomeView from '$lib/components/views/HomeView.svelte';
   import KantongView from '$lib/components/views/KantongView.svelte';
   import PlanView from '$lib/components/views/PlanView.svelte';
@@ -239,8 +240,12 @@
     {/if}
 
     {#if activeDetail}
-      {#await import('$lib/components/sheets/DetailSheet.svelte') then { default: DetailSheet }}
-        <DetailSheet category={activeDetail} onClose={() => (detailCatId = null)} onAdd={openAddForCategory} />
+      {#await import('$lib/components/sheets/DetailSheet.svelte')}
+        <SheetPending label="Rincian" onclose={() => (detailCatId = null)} />
+      {:then { default: DetailSheet }}
+          <DetailSheet category={activeDetail} onClose={() => (detailCatId = null)} onAdd={openAddForCategory} />
+      {:catch}
+        <SheetPending label="Rincian" failed onclose={() => (detailCatId = null)} />
       {/await}
     {/if}
     {#if addOpen}
@@ -253,45 +258,73 @@
       {/await}
     {/if}
     {#if planOpen}
-      {#await import('$lib/components/sheets/PlanItemSheet.svelte') then { default: PlanItemSheet }}
-        <PlanItemSheet type={planType} onClose={() => (planOpen = false)} />
+      {#await import('$lib/components/sheets/PlanItemSheet.svelte')}
+        <SheetPending label="Pos Anggaran" onclose={() => (planOpen = false)} />
+      {:then { default: PlanItemSheet }}
+          <PlanItemSheet type={planType} onClose={() => (planOpen = false)} />
+      {:catch}
+        <SheetPending label="Pos Anggaran" failed onclose={() => (planOpen = false)} />
       {/await}
     {/if}
     {#if kantongOpen}
-      {#await import('$lib/components/sheets/KantongSheet.svelte') then { default: KantongSheet }}
-        <KantongSheet
-          onClose={() => (kantongOpen = false)}
-          onCreated={(k) => (activeKantongId = k.id)}
-        />
+      {#await import('$lib/components/sheets/KantongSheet.svelte')}
+        <SheetPending label="Kantong Baru" onclose={() => (kantongOpen = false)} />
+      {:then { default: KantongSheet }}
+          <KantongSheet
+            onClose={() => (kantongOpen = false)}
+            onCreated={(k) => (activeKantongId = k.id)}
+          />
+      {:catch}
+        <SheetPending label="Kantong Baru" failed onclose={() => (kantongOpen = false)} />
       {/await}
     {/if}
     {#if editKantong}
-      {#await import('$lib/components/sheets/KantongEditSheet.svelte') then { default: KantongEditSheet }}
-        <KantongEditSheet
-          kantong={editKantong}
-          onClose={() => (kantongEditId = null)}
-          onDeleted={() => (activeKantongId = null)}
-        />
+      {#await import('$lib/components/sheets/KantongEditSheet.svelte')}
+        <SheetPending label="Ubah Kantong" onclose={() => (kantongEditId = null)} />
+      {:then { default: KantongEditSheet }}
+          <KantongEditSheet
+            kantong={editKantong}
+            onClose={() => (kantongEditId = null)}
+            onDeleted={() => (activeKantongId = null)}
+          />
+      {:catch}
+        <SheetPending label="Ubah Kantong" failed onclose={() => (kantongEditId = null)} />
       {/await}
     {/if}
     {#if fixedCat}
-      {#await import('$lib/components/sheets/FixedActualSheet.svelte') then { default: FixedActualSheet }}
-        <FixedActualSheet category={fixedCat} onClose={() => (fixedId = '')} />
+      {#await import('$lib/components/sheets/FixedActualSheet.svelte')}
+        <SheetPending label="Realisasi" onclose={() => (fixedId = '')} />
+      {:then { default: FixedActualSheet }}
+          <FixedActualSheet category={fixedCat} onClose={() => (fixedId = '')} />
+      {:catch}
+        <SheetPending label="Realisasi" failed onclose={() => (fixedId = '')} />
       {/await}
     {/if}
     {#if monthOpen}
-      {#await import('$lib/components/sheets/MonthSheet.svelte') then { default: MonthSheet }}
-        <MonthSheet currentMonth={data.month} onClose={() => (monthOpen = false)} onSelect={changeMonthTo} />
+      {#await import('$lib/components/sheets/MonthSheet.svelte')}
+        <SheetPending label="Pilih Bulan" onclose={() => (monthOpen = false)} />
+      {:then { default: MonthSheet }}
+          <MonthSheet currentMonth={data.month} onClose={() => (monthOpen = false)} onSelect={changeMonthTo} />
+      {:catch}
+        <SheetPending label="Pilih Bulan" failed onclose={() => (monthOpen = false)} />
       {/await}
     {/if}
     {#if familyOpen && data.household}
-      {#await import('$lib/components/sheets/FamilySheet.svelte') then { default: FamilySheet }}
+      {#await import('$lib/components/sheets/FamilySheet.svelte')}
+        <SheetPending label="Keluarga" onclose={() => (familyOpen = false)} />
+      {:then { default: FamilySheet }}
         <FamilySheet onClose={() => (familyOpen = false)} onActiveChanged={handleHouseholdChanged} />
+      {:catch}
+        <SheetPending label="Keluarga" failed onclose={() => (familyOpen = false)} />
       {/await}
     {/if}
     {#if installOpen}
-      {#await import('$lib/components/sheets/InstallSheet.svelte') then { default: InstallSheet }}
-        <InstallSheet onClose={() => (installOpen = false)} />
+      {#await import('$lib/components/sheets/InstallSheet.svelte')}
+        <SheetPending label="Pasang Aplikasi" onclose={() => (installOpen = false)} />
+      {:then { default: InstallSheet }}
+          <InstallSheet onClose={() => (installOpen = false)} />
+      {:catch}
+        <SheetPending label="Pasang Aplikasi" failed onclose={() => (installOpen = false)} />
       {/await}
     {/if}
     <ConfirmSheet />
