@@ -1,0 +1,55 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import BottomSheet from '$lib/components/BottomSheet.svelte';
+
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+  let {
+    currentMonth,
+    onClose,
+    onSelect
+  }: { currentMonth: string; onClose: () => void; onSelect: (month: string) => void } = $props();
+
+  let pickerYear = $state(untrack(() => Number(currentMonth.slice(0, 4)) || new Date().getFullYear()));
+
+  function pickMonth(monthIndex: number, year: number) {
+    const value = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+    onClose();
+    onSelect(value);
+  }
+
+  function jumpToCurrentMonth() {
+    const now = new Date();
+    pickMonth(now.getMonth(), now.getFullYear());
+  }
+</script>
+
+<BottomSheet label="Pilih Periode" onclose={onClose}>
+  <div class="sheet-head">
+    <span class="handle" aria-hidden="true"></span>
+    <div class="sheet-head-row">
+      <button type="button" class="head-action" onclick={jumpToCurrentMonth}>Bulan Ini</button>
+      <span class="sheet-title">Pilih Periode</span>
+      <button type="button" class="close-round" aria-label="Tutup" onclick={onClose}>✕</button>
+    </div>
+  </div>
+  <div class="sheet-body form-stack">
+    <div class="year-row">
+      <button type="button" class="year-arrow" aria-label="Tahun sebelumnya" onclick={() => (pickerYear -= 1)}>
+        <svg viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7" /></svg>
+      </button>
+      <span class="year-label">{pickerYear}</span>
+      <button type="button" class="year-arrow" aria-label="Tahun berikutnya" onclick={() => (pickerYear += 1)}>
+        <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
+      </button>
+    </div>
+    <div class="month-grid">
+      {#each MONTHS as m, idx (m)}
+        {@const value = `${pickerYear}-${String(idx + 1).padStart(2, '0')}`}
+        <button type="button" class="month-cell" class:selected={value === currentMonth} onclick={() => pickMonth(idx, pickerYear)}>
+          {m}
+        </button>
+      {/each}
+    </div>
+  </div>
+</BottomSheet>

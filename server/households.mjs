@@ -1,0 +1,415 @@
+import { Router } from 'express';
+import { randomBytes } from 'node:crypto';
+import { requestOrigin, requireUser as makeRequireUser, userFromRequest } from './auth.mjs';
+
+const DEFAULT_ACCOUNT = 'Tunai';
+
+async function insertHousehold(client, userId, name) {
+  const { rows: [h] } = await client.query(
+    'insert into households (name, created_by) values ($1, $2) returning id, name',
+    [name, userId]
+  );
+  await client.query(
+    "insert into household_members (household_id, user_id, role) values ($1, $2, 'owner')",
+    [h.id, userId]
+  );
+  await client.query(
+    "insert into accounts (household_id, name, kind, opening_balance) values ($1, $2, 'cash', 0)",
+    [h.id, DEFAULT_ACCOUNT]
+  );
+  return h;
+}
+
+export async function createHouseholdForUser(client, userId, name) {
+  return insertHousehold(client, userId, name);
+}
+
+/** Returns the user's single household, or null when they have not created/joined one yet. */
+export async function ensureUserHousehold(pool, user) {
+  const { rows: [membership] } = await pool.query(
+    `select h.id, h.name, hm.role
+     from household_members hm join households h on h.id = hm.household_id
+     where hm.user_id = $1
+     order by hm.joined_at, h.created_at
+     limit 1`,
+    [user.id]
+  );
+
+  if (!membership) {
+    await pool.query('update users set active_household_id = null where id = $1 and active_household_id is not null', [
+      user.id
+    ]);
+    return null;
+  }
+
+  const { rows: [row] } = await pool.query('select active_household_id from users where id = $1', [user.id]);
+  if (row?.active_household_id !== membership.id) {
+    await pool.query('update users set active_household_id = $1 where id = $2', [membership.id, user.id]);
+  }
+  return membership;
+}
+
+/** Authenticates the user and resolves their active household for data routes. */
+export function requireHousehold(pool) {
+  return async (req, res, next) => {
+    try {
+      const user = await userFromRequest(pool, req);
+      if (!user) return res.status(401).json({ error: 'unauthorized' });
+      req.user = user;
+      const household = await ensureUserHousehold(pool, user);
+      if (!household) return res.status(409).json({ error: 'no_household' });
+      req.household = household;
+      next();
+    } catch (e) {
+      next(e);
+    }
+  };
+}
+
+export function householdsRouter(pool) {
+  const r = Router();
+  const requireUser = makeRequireUser(pool);
+
+  /** The single household the user belongs to (at most one), with members. */
+  r.get('/households', requireUser, async (req, res, next) => {
+    try {
+      const active = await ensureUserHousehold(pool, req.user);
+      const { rows } = await pool.query(
+        `select h.id, h.name, hm.role
+         from household_members hm join households h on h.id = hm.household_id
+         where hm.user_id = $1
+         order by hm.joined_at, h.created_at`,
+        [req.user.id]
+      );
+      const ids = rows.map((row) => row.id);
+      const { rows: memberRows } = ids.length
+        ? await pool.query(
+            `select hm.household_id, u.id, u.name, u.email, u.picture, hm.role
+             from household_members hm join users u on u.id = hm.user_id
+             where hm.household_id = any($1::uuid[])
+             order by hm.joined_at`,
+            [ids]
+          )
+        : { rows: [] };
+      const membersBy = new Map();
+      for (const m of memberRows) {
+        if (!membersBy.has(m.household_id)) membersBy.set(m.household_id, []);
+        membersBy.get(m.household_id).push({
+          id: m.id,
+          name: m.name,
+          email: m.email,
+          picture: m.picture,
+          role: m.role
+        });
+      }
+      res.json({
+        activeId: active?.id ?? null,
+        households: rows.map((h) => ({
+          id: h.id,
+          name: h.name,
+          role: h.role,
+          members: membersBy.get(h.id) ?? []
+        }))
+      });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  r.post('/households', requireUser, async (req, res, next) => {
+    const name = String(req.body?.name ?? '').trim().slice(0, 80) || 'Keluarga Baru';
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      const { rows: existing } = await client.query(
+        'select 1 from household_members where user_id = $1 limit 1',
+        [req.user.id]
+      );
+      if (existing[0]) {
+        await client.query('rollback');
+        return res.status(409).json({ error: 'already_in_household' });
+      }
+      const h = await createHouseholdForUser(client, req.user.id, name);
+      await client.query('update users set active_household_id = $1 where id = $2', [h.id, req.user.id]);
+      await client.query('commit');
+      res.status(201).json({ id: h.id, name: h.name, role: 'owner' });
+    } catch (e) {
+      await client.query('rollback');
+      if (e.code === '23505') return res.status(409).json({ error: 'already_in_household' });
+      next(e);
+    } finally {
+      client.release();
+    }
+  });
+
+  r.patch('/households/:id', requireUser, async (req, res, next) => {
+    try {
+      const name = String(req.body?.name ?? '').trim().slice(0, 80);
+      if (!name) return res.status(400).json({ error: 'name required' });
+      const { rows } = await pool.query(
+        `update households h set name = $3
+         where h.id = $1 and exists (
+           select 1 from household_members hm where hm.household_id = h.id and hm.user_id = $2
+         )
+         returning h.name`,
+        [req.params.id, req.user.id, name]
+      );
+      if (!rows[0]) return res.status(404).json({ error: 'not found' });
+      res.json({ ok: true, name: rows[0].name });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Owner removes another member from the household. */
+  r.delete('/households/:id/members/:userId', requireUser, async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      const { id: householdId, userId: targetId } = req.params;
+      if (targetId === req.user.id) {
+        await client.query('rollback');
+        return res.status(400).json({ error: 'use_leave' });
+      }
+      const { rows: [requester] } = await client.query(
+        'select role from household_members where household_id = $1 and user_id = $2',
+        [householdId, req.user.id]
+      );
+      if (!requester) {
+        await client.query('rollback');
+        return res.status(404).json({ error: 'not_found' });
+      }
+      if (requester.role !== 'owner') {
+        await client.query('rollback');
+        return res.status(403).json({ error: 'owner_only' });
+      }
+      const { rows: [target] } = await client.query(
+        'select role from household_members where household_id = $1 and user_id = $2 for update',
+        [householdId, targetId]
+      );
+      if (!target) {
+        await client.query('rollback');
+        return res.status(404).json({ error: 'member_not_found' });
+      }
+      if (target.role === 'owner') {
+        await client.query('rollback');
+        return res.status(400).json({ error: 'cannot_remove_owner' });
+      }
+
+      await client.query('delete from household_members where household_id = $1 and user_id = $2', [
+        householdId,
+        targetId
+      ]);
+      await client.query('update users set active_household_id = null where id = $1 and active_household_id = $2', [
+        targetId,
+        householdId
+      ]);
+      await client.query('commit');
+      res.json({ ok: true });
+    } catch (e) {
+      await client.query('rollback');
+      next(e);
+    } finally {
+      client.release();
+    }
+  });
+
+  /** Member leaves a household; an owner leaving promotes the earliest other member. */
+  r.post('/households/:id/leave', requireUser, async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      const householdId = req.params.id;
+      const userId = req.user.id;
+      const { rows: [membership] } = await client.query(
+        'select role from household_members where household_id = $1 and user_id = $2 for update',
+        [householdId, userId]
+      );
+      if (!membership) {
+        await client.query('rollback');
+        return res.status(404).json({ error: 'not_member' });
+      }
+
+      const { rows: [{ count }] } = await client.query(
+        'select count(*)::int as count from household_members where household_id = $1',
+        [householdId]
+      );
+      if (membership.role === 'owner' && count <= 1) {
+        await client.query('rollback');
+        return res.status(409).json({ error: 'cannot_leave_only_member' });
+      }
+
+      await client.query('delete from household_members where household_id = $1 and user_id = $2', [
+        householdId,
+        userId
+      ]);
+
+      if (membership.role === 'owner') {
+        const { rows: owners } = await client.query(
+          "select 1 from household_members where household_id = $1 and role = 'owner' limit 1",
+          [householdId]
+        );
+        if (!owners[0]) {
+          await client.query(
+            `update household_members set role = 'owner'
+             where household_id = $1 and user_id = (
+               select user_id from household_members
+               where household_id = $1
+               order by joined_at, user_id
+               limit 1
+             )`,
+            [householdId]
+          );
+        }
+      }
+
+      await client.query('update users set active_household_id = null where id = $1', [userId]);
+      await client.query('commit');
+      res.json({ ok: true, activeHouseholdId: null });
+    } catch (e) {
+      await client.query('rollback');
+      next(e);
+    } finally {
+      client.release();
+    }
+  });
+
+  /** Owner permanently deletes the household and all of its budget data. */
+  r.delete('/households/:id', requireUser, async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      const { rows: [membership] } = await client.query(
+        'select role from household_members where household_id = $1 and user_id = $2 for update',
+        [req.params.id, req.user.id]
+      );
+      if (!membership) {
+        await client.query('rollback');
+        return res.status(404).json({ error: 'not_found' });
+      }
+      if (membership.role !== 'owner') {
+        await client.query('rollback');
+        return res.status(403).json({ error: 'owner_only' });
+      }
+      await client.query('delete from households where id = $1', [req.params.id]);
+      await client.query('commit');
+      res.status(204).end();
+    } catch (e) {
+      await client.query('rollback');
+      next(e);
+    } finally {
+      client.release();
+    }
+  });
+
+  /** Creates a one-time invite link for a household the user belongs to. */
+  r.post('/households/:id/invites', requireUser, async (req, res, next) => {
+    try {
+      const { rows: memberRows } = await pool.query(
+        'select 1 from household_members where household_id = $1 and user_id = $2',
+        [req.params.id, req.user.id]
+      );
+      if (!memberRows[0]) return res.status(404).json({ error: 'not found' });
+
+      const token = randomBytes(24).toString('base64url');
+      const { rows: [invite] } = await pool.query(
+        `insert into household_invites (token, household_id, created_by, expires_at)
+         values ($1, $2, $3, now() + interval '7 days')
+         returning token, expires_at`,
+        [token, req.params.id, req.user.id]
+      );
+      res.status(201).json({
+        token: invite.token,
+        path: `/invite/${invite.token}`,
+        url: `${requestOrigin(req)}/invite/${invite.token}`,
+        expiresAt: invite.expires_at
+      });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Public preview of an invite link before accepting it. */
+  r.get('/invites/:token', async (req, res, next) => {
+    try {
+      const { rows: [invite] } = await pool.query(
+        `select i.token, i.expires_at, i.accepted_at, h.name as household_name
+         from household_invites i join households h on h.id = i.household_id
+         where i.token = $1`,
+        [req.params.token]
+      );
+      if (!invite) return res.json({ valid: false, reason: 'not_found' });
+      if (invite.accepted_at) {
+        return res.json({ valid: false, reason: 'used', householdName: invite.household_name });
+      }
+      if (new Date(invite.expires_at).getTime() <= Date.now()) {
+        return res.json({ valid: false, reason: 'expired', householdName: invite.household_name });
+      }
+      res.json({ valid: true, householdName: invite.household_name, expiresAt: invite.expires_at });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  /** Accepts a one-time invite and switches the user into that household. */
+  r.post('/invites/:token/accept', requireUser, async (req, res, next) => {
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      const { rows: [invite] } = await client.query(
+        `select i.token, i.household_id, i.expires_at, i.accepted_at, h.name
+         from household_invites i join households h on h.id = i.household_id
+         where i.token = $1
+         for update of i`,
+        [req.params.token]
+      );
+      if (!invite) {
+        await client.query('rollback');
+        return res.status(404).json({ error: 'invite_not_found' });
+      }
+      if (invite.accepted_at) {
+        await client.query('rollback');
+        return res.status(409).json({ error: 'invite_used' });
+      }
+      if (new Date(invite.expires_at).getTime() <= Date.now()) {
+        await client.query('rollback');
+        return res.status(410).json({ error: 'invite_expired' });
+      }
+
+      const { rows: [existing] } = await client.query(
+        'select household_id from household_members where user_id = $1',
+        [req.user.id]
+      );
+      if (existing && existing.household_id !== invite.household_id) {
+        await client.query('rollback');
+        return res.status(409).json({ error: 'already_in_household' });
+      }
+
+      if (!existing) {
+        await client.query(
+          `insert into household_members (household_id, user_id, role)
+           values ($1, $2, 'member')`,
+          [invite.household_id, req.user.id]
+        );
+      }
+      await client.query(
+        'update household_invites set accepted_at = coalesce(accepted_at, now()), accepted_by = $2 where token = $1',
+        [invite.token, req.user.id]
+      );
+      await client.query('update users set active_household_id = $1 where id = $2', [
+        invite.household_id,
+        req.user.id
+      ]);
+      await client.query('commit');
+      res.json({ ok: true, household: { id: invite.household_id, name: invite.name } });
+    } catch (e) {
+      await client.query('rollback');
+      if (e.code === '23505') return res.status(409).json({ error: 'already_in_household' });
+      next(e);
+    } finally {
+      client.release();
+    }
+  });
+
+  return r;
+}

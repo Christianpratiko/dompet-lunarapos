@@ -1,0 +1,24 @@
+<script lang="ts">
+  import { confirmDialog, closeConfirm, runConfirm } from '$lib/stores/confirm.svelte';
+</script>
+
+{#if confirmDialog.open}
+  <div class="overlay center-bottom">
+    <button type="button" class="scrim" aria-label="Tutup konfirmasi" onclick={closeConfirm} disabled={confirmDialog.busy}></button>
+    <div class="action-sheet" role="alertdialog" aria-modal="true" aria-label={confirmDialog.title} aria-busy={confirmDialog.busy}>
+      <div class="action-card">
+        <div class="action-head">
+          <p class="action-title">{confirmDialog.title}</p>
+          <p class="action-msg">{confirmDialog.message}</p>
+          {#if confirmDialog.error}
+            <p class="action-error" role="alert">{confirmDialog.error}</p>
+          {/if}
+        </div>
+        <button type="button" class="action-delete" onclick={runConfirm} disabled={confirmDialog.busy}>
+          {confirmDialog.busy ? confirmDialog.busyLabel : confirmDialog.confirmLabel}
+        </button>
+      </div>
+      <button type="button" class="action-cancel" onclick={closeConfirm} disabled={confirmDialog.busy}>Batal</button>
+    </div>
+  </div>
+{/if}

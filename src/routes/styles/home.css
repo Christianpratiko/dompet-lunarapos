@@ -1,0 +1,86 @@
+  /* ---- home hero ---- */
+  .hero-card {
+    background: var(--bg);
+    border: 1px solid color-mix(in srgb, var(--fg) 4%, transparent);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    box-shadow: var(--elev-card);
+  }
+  .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .badge {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    padding: 2px 10px;
+    border-radius: var(--radius-pill);
+    white-space: nowrap;
+  }
+  .badge.green { color: var(--success); background: color-mix(in srgb, var(--success) 10%, transparent); }
+  .badge.red { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+  .badge.blue { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .hero-balance {
+    margin-top: 4px;
+    font-size: 2rem;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+  }
+  .usage-bar-wrap { margin-top: 16px; }
+  .usage-bar {
+    width: 100%;
+    height: 6px;
+    background: var(--surface-warm);
+    border-radius: var(--radius-pill);
+    overflow: hidden;
+    display: flex;
+    gap: 2px;
+  }
+  .usage-bar > div { height: 100%; transition: width var(--motion-base) var(--ease); }
+  .seg-fixed { background: var(--fg); border-radius: var(--radius-pill) 0 0 var(--radius-pill); }
+  .seg-variable { background: var(--accent); border-radius: 0 var(--radius-pill) var(--radius-pill) 0; }
+  .usage-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+    font-size: 0.6875rem;
+    color: var(--meta);
+  }
+  .legend { display: flex; align-items: center; gap: 12px; }
+  .legend span { display: flex; align-items: center; gap: 4px; }
+  .dot-ink, .dot-blue { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .dot-ink { background: var(--fg); }
+  .dot-blue { background: var(--accent); }
+  .hero-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    padding-top: 16px;
+    margin-top: 16px;
+    border-top: 1px solid var(--border-soft);
+  }
+  .metric { display: flex; flex-direction: column; min-width: 0; }
+  .metric.separated { border-left: 1px solid var(--border-soft); padding-left: 12px; }
+  .metric-label { font-size: 0.6875rem; color: var(--meta); }
+  .metric-value { font-size: 0.8125rem; font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    background: color-mix(in srgb, var(--fg) 5%, transparent);
+    border-radius: var(--radius-pill);
+    padding: 4px;
+    text-align: center;
+  }
+  .segmented button {
+    border: 0;
+    background: transparent;
+    padding: 6px 0;
+    border-radius: var(--radius-pill);
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--meta);
+    transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+  }
+  .segmented button.active { background: var(--bg); color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05); }
+

@@ -1,0 +1,62 @@
+  /* ---- plan ---- */
+  .zero-card {
+    background: var(--bg);
+    border-radius: var(--radius-lg);
+    padding: 16px;
+    box-shadow: var(--elev-card);
+    border: 1px solid color-mix(in srgb, var(--fg) 4%, transparent);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .zero-sub { display: block; margin-top: 2px; font-size: 0.75rem; font-weight: 500; color: var(--success); }
+  .zero-sub.blue { color: var(--accent); }
+  .zero-sub.red { color: var(--danger); }
+  .plan-head { align-items: center; }
+  .plan-total { display: block; font-size: 0.6875rem; font-weight: 600; color: var(--meta); margin-top: 2px; }
+  .plan-total.green { color: var(--success); }
+  .inline-name {
+    border: 0;
+    background: transparent;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--fg);
+    min-width: 0;
+    flex: 1;
+    width: 100%;
+    padding: 4px 0;
+    outline: none;
+  }
+  .inline-name:focus { color: var(--accent); }
+  .amount-edit { display: flex; align-items: center; gap: 6px; flex: none; }
+  .rp-mini { font-size: 0.6875rem; color: var(--meta); }
+  .inline-amount {
+    width: 96px;
+    border: 0;
+    background: color-mix(in srgb, var(--surface-warm) 70%, transparent);
+    border-radius: var(--radius-sm);
+    padding: 5px 8px;
+    text-align: right;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    outline: none;
+  }
+  .inline-amount:focus { box-shadow: var(--focus-ring); }
+  .inline-amount.green { color: var(--success); }
+  .inline-amount.blue { color: var(--accent); }
+
+  .account-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--border-soft);
+    margin-top: 4px;
+  }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex: none; background: var(--surface-warm); }
+  .avatar.fallback { display: inline-flex; align-items: center; justify-content: center; font-weight: 600; color: var(--muted); }
+  .account-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .account-who strong { font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+

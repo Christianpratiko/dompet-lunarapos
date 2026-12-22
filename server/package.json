@@ -1,0 +1,11 @@
+{
+  "name": "dompet-keluarga-api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "express": "^5.0.0",
+    "google-auth-library": "^11.4.1",
+    "pg": "^8.13.0"
+  }
+}
