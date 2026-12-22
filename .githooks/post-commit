@@ -1,0 +1,14 @@
+#!/bin/sh
+# Push every commit to origin automatically.
+# Silent no-op during rebase/merge/cherry-pick, detached HEAD, or no upstream.
+repo=$(git rev-parse --git-dir 2>/dev/null) || exit 0
+if [ -d "$repo/rebase-merge" ] || [ -d "$repo/rebase-apply" ] \
+  || [ -f "$repo/MERGE_HEAD" ] || [ -f "$repo/CHERRY_PICK_HEAD" ]; then
+  exit 0
+fi
+branch=$(git symbolic-ref --short -q HEAD) || exit 0
+git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1 || exit 0
+if ! git push origin "$branch" >/dev/null 2>&1; then
+  echo "post-commit: push to origin failed; run 'git push' manually" >&2
+fi
+exit 0

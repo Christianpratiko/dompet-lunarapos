@@ -36,6 +36,10 @@ Run `npm run check` and `npm run build` after any change. There is no test
 suite; verify behavior by running the app (or `npm run preview`) and
 exercising the page.
 
+Every commit is pushed to `origin` right away: `.githooks/post-commit` runs
+`git push origin <branch>` after each commit (enable it once per clone with
+`git config core.hooksPath .githooks`). Do not leave commits local.
+
 This machine doubles as development and staging: after every change, rebuild
 the running stack so staging matches the code:
 
