@@ -275,14 +275,6 @@
       {/if}
     </section>
 
-    <div class="amount-card">
-      <label class="amount-label" for="tx-amount">Nominal</label>
-      <div class="amount-input-wrap">
-        <span class="rp-big">Rp</span>
-        <input id="tx-amount" class="amount-input" type="text" inputmode="numeric" required placeholder="0" use:amountInput={{ value: addAmount, oninput: (v) => (addAmount = v) }} />
-      </div>
-    </div>
-
     <div>
       <span class="field-label" id="tx-source-label">Sumber Dana</span>
       <div class="source-pills" role="radiogroup" aria-labelledby="tx-source-label">
@@ -322,6 +314,14 @@
       <div class="form-row">
         <label for="tx-date">Tanggal</label>
         <input id="tx-date" type="date" bind:value={addDate} />
+      </div>
+
+      <div class="form-row amount-row">
+        <label for="tx-amount">Nominal</label>
+        <div class="amount-input-wrap">
+          <span class="rp-big" aria-hidden="true">Rp</span>
+          <input id="tx-amount" class="amount-input" type="text" inputmode="numeric" required placeholder="0" use:amountInput={{ value: addAmount, oninput: (v) => (addAmount = v) }} />
+        </div>
       </div>
     </div>
   </form>
