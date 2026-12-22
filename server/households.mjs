@@ -26,9 +26,12 @@ async function createHouseholdForUser(client, userId, name) {
 
 /** Returns the user's single household, or null when they have not created/joined one yet. */
 export async function ensureUserHousehold(pool, user) {
+  // One round trip: the membership and the user's active pointer come from the same row.
   const { rows: [membership] } = await pool.query(
-    `select h.id, h.name, hm.role
-     from household_members hm join households h on h.id = hm.household_id
+    `select h.id, h.name, hm.role, u.active_household_id
+     from household_members hm
+     join households h on h.id = hm.household_id
+     join users u on u.id = hm.user_id
      where hm.user_id = $1
      order by hm.joined_at, h.created_at
      limit 1`,
@@ -42,10 +45,10 @@ export async function ensureUserHousehold(pool, user) {
     return null;
   }
 
-  const { rows: [row] } = await pool.query('select active_household_id from users where id = $1', [user.id]);
-  if (row?.active_household_id !== membership.id) {
+  if (membership.active_household_id !== membership.id) {
     await pool.query('update users set active_household_id = $1 where id = $2', [membership.id, user.id]);
   }
+  delete membership.active_household_id;
   return membership;
 }
 

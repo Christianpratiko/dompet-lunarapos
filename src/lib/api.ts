@@ -58,6 +58,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
       if (code === 'no_categories') throw new Error('Buat pos anggaran di Rencana dulu sebelum memakai AI.');
       if (code === 'rate_limited' || res.status === 429) throw new Error('Terlalu banyak scan. Coba lagi sebentar lagi.');
       if (code === 'invalid_image') throw new Error('Gambar tidak valid. Gunakan foto JPG, PNG, atau WebP.');
+      if (code === 'invalid_text') throw new Error('Teks kosong. Tempel struk, pesan, atau catatan pengeluaran.');
       if (code === 'image_too_large' || res.status === 413) throw new Error('Ukuran gambar terlalu besar.');
       if (res.status === 404) throw new Error('Data tidak ditemukan.');
       if (res.status >= 500) throw new Error('Server sedang bermasalah. Coba lagi.');
@@ -72,6 +73,8 @@ export const api = {
 
   scanReceipt: (body: { image: string; today: string }) =>
     req<ReceiptSuggestion>('/api/ai/receipt', { method: 'POST', body: JSON.stringify(body) }),
+  analyzeText: (body: { text: string; today: string }) =>
+    req<ReceiptSuggestion>('/api/ai/text', { method: 'POST', body: JSON.stringify(body) }),
   createTx: (body: Record<string, unknown>) =>
     req<Transaction>('/api/transactions', { method: 'POST', body: JSON.stringify(body) }),
   deleteTx: (id: string) => req<void>(`/api/transactions/${id}`, { method: 'DELETE' }),

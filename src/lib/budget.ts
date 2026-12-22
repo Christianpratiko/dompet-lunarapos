@@ -36,6 +36,25 @@ export function byGroup(categories: Category[], group: Category['group']): Categ
   return categories.filter((c) => c.group === group).sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
+/**
+ * Spend totals per category for one transactions array. Every row and the plan
+ * summary ask for the same numbers, so the array is indexed once and reused
+ * until the store replaces it (state updates are immutable).
+ */
+const spendIndexes = new WeakMap<Transaction[], Map<string, number>>();
+
+function spendByCategory(transactions: Transaction[]): Map<string, number> {
+  let index = spendIndexes.get(transactions);
+  if (index) return index;
+  index = new Map();
+  for (const t of transactions) {
+    if (!isSpend(t) || !t.categoryId) continue;
+    index.set(t.categoryId, (index.get(t.categoryId) ?? 0) + t.amount);
+  }
+  spendIndexes.set(transactions, index);
+  return index;
+}
+
 /** Spend transactions for one category in the loaded month (transactions are already month-scoped). */
 function categoryTransactions(state: BudgetState, categoryId: string): Transaction[] {
   return state.transactions.filter((t) => isSpend(t) && t.categoryId === categoryId);
@@ -43,7 +62,7 @@ function categoryTransactions(state: BudgetState, categoryId: string): Transacti
 
 /** Actual spend for one category in the loaded month. */
 export function categoryActual(state: BudgetState, categoryId: string): number {
-  return categoryTransactions(state, categoryId).reduce((s, t) => s + t.amount, 0);
+  return spendByCategory(state.transactions).get(categoryId) ?? 0;
 }
 
 interface CategoryProgress {
@@ -69,11 +88,12 @@ export function summarizePlan(state: BudgetState): PlanSummary {
   const fixed = byGroup(state.categories, 'fixed');
   const variable = byGroup(state.categories, 'variable');
 
+  const spend = spendByCategory(state.transactions);
   const income = incomes.reduce((s, c) => s + c.planned, 0);
   const fixedPlanned = fixed.reduce((s, c) => s + c.planned, 0);
   const variablePlanned = variable.reduce((s, c) => s + c.planned, 0);
-  const fixedActual = fixed.reduce((s, c) => s + categoryActual(state, c.id), 0);
-  const variableActual = variable.reduce((s, c) => s + categoryActual(state, c.id), 0);
+  const fixedActual = fixed.reduce((s, c) => s + (spend.get(c.id) ?? 0), 0);
+  const variableActual = variable.reduce((s, c) => s + (spend.get(c.id) ?? 0), 0);
 
   const totalPlanned = fixedPlanned + variablePlanned;
   const totalActual = fixedActual + variableActual;
@@ -109,9 +129,10 @@ interface AccountStats {
 /** One account's monthly envelope: allocation vs money spent from it this month. */
 export function accountStats(state: BudgetState, account: Account): AccountStats {
   const planned = account.allocation;
-  const actual = state.transactions
-    .filter((t) => t.accountId === account.id && !t.deletedAt && t.kind === 'expense')
-    .reduce((s, t) => s + t.amount, 0);
+  let actual = 0;
+  for (const t of state.transactions) {
+    if (t.accountId === account.id && !t.deletedAt && t.kind === 'expense') actual += t.amount;
+  }
   return { planned, actual, remaining: planned - actual };
 }
 

@@ -25,19 +25,12 @@ const isoDate = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : Strin
 
 export const toTx = (r) => ({
   id: r.id,
-  clientId: r.client_id,
   kind: r.kind,
   occurredOn: isoDate(r.occurred_on),
   amount: money(r.amount),
   accountId: r.account_id,
-  counterAccountId: r.counter_account_id ?? undefined,
   categoryId: r.category_id ?? undefined,
-  itemTemplateId: r.item_template_id ?? undefined,
-  qty: r.qty === null ? undefined : money(r.qty),
-  unitPrice: r.unit_price === null ? undefined : money(r.unit_price),
   note: r.note ?? undefined,
-  createdBy: r.created_by,
-  updatedAt: r.updated_at,
   deletedAt: r.deleted_at
 });
 

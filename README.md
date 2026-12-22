@@ -9,19 +9,26 @@ docker compose up --build -d
 ```
 
 - App: http://localhost:3000
-- API: `/api/health`, `/api/state?month=YYYY-MM`, `/api/transactions`, `/api/categories/:id/planned`, `/api/categories/:id/actual`, `/api/kantongs`, `/api/kantong-logs`, `/api/months/copy`, `/api/households`, `/api/invites/:token`, `/api/ai/receipt`
+- API: `/api/health`, `/api/state?month=YYYY-MM`, `/api/transactions`, `/api/categories/:id/planned`, `/api/categories/:id/actual`, `/api/kantongs`, `/api/kantong-logs`, `/api/months/copy`, `/api/households`, `/api/invites/:token`, `/api/ai/receipt`, `/api/ai/text`
 - DB: Postgres eksternal via `DATABASE_URL` di `.env`
 - Layanan OCR berjalan sebagai container `ocr` di stack compose yang sama.
 
-## Scan struk AI
+## Isi cepat AI (scan struk / tempel teks)
 
-Tombol **Transaksi Baru** (FAB +) memuat kartu **Scan Struk AI**: ambil foto
-atau unggah gambar struk, lalu AI mengisi nominal, pos anggaran, keterangan, dan
-tanggal di form. Tidak ada yang tersimpan sampai pengguna menekan **Simpan**.
-Gambar diperkecil di browser, dibaca teksnya oleh **PaddleOCR** (layanan
-`ocr/`), lalu teks struk dikirim ke provider AI untuk menentukan pos anggaran.
-Jika scan gagal, tombol **Coba Scan Lagi** mengulang analisis pada gambar yang
-sama tanpa memilih file ulang.
+Tombol **Transaksi Baru** (FAB +) memuat kartu isi cepat dengan dua mode:
+
+- **Scan Struk**: ambil foto atau unggah gambar struk. Gambar diperkecil di
+  browser, dibaca teksnya oleh **PaddleOCR** (layanan `ocr/`), lalu teks struk
+  dikirim ke provider AI untuk menentukan pos anggaran. Jika scan gagal, tombol
+  **Coba Lagi** mengulang analisis pada gambar yang sama tanpa memilih file
+  ulang.
+- **Tempel Teks**: tempel teks dari mana saja (pesan GoFood, notifikasi
+  transfer, struk digital, catatan belanja), lalu tekan **Analisa Teks**
+  (`POST /api/ai/text` `{"text": "...", "today": "YYYY-MM-DD"}`).
+
+Kedua mode mengisi nominal, pos anggaran, keterangan, dan tanggal di form.
+Tidak ada yang tersimpan sampai pengguna menekan **Simpan**. Teks dipotong ke
+4000 karakter; teks kosong ditolak dengan `invalid_text`.
 
 Aktifkan dengan variabel env di `.env` (lihat `.env.example`):
 

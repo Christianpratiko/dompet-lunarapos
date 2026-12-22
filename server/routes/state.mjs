@@ -35,22 +35,29 @@ export function stateRouter(pool) {
         { rows: defaultAccount }
       ] = await Promise.all([
         // Month balance only: each month starts from zero, nothing carries over.
+        // One pass over the month's transactions, grouped per account, instead
+        // of two correlated subqueries per account.
         pool.query(
-          `select a.id, a.name, a.kind, a.opening_balance,
-             coalesce((select sum(case t.kind
-                   when 'income' then t.amount
-                   when 'expense' then -t.amount
-                   else -t.amount end)
-                 from transactions t
-                 where t.account_id = a.id and t.deleted_at is null
-                   and t.occurred_on >= $2::date and t.occurred_on < ($2::date + interval '1 month')), 0)
-             + coalesce((select sum(t.amount)
-                 from transactions t
-                 where t.counter_account_id = a.id and t.deleted_at is null
-                   and t.kind in ('transfer', 'saving')
-                   and t.occurred_on >= $2::date and t.occurred_on < ($2::date + interval '1 month')), 0)
-             as balance
+          `with applied as (
+             select t.account_id as id,
+               sum(case t.kind when 'income' then t.amount else -t.amount end) as delta
+             from transactions t
+             where t.household_id = $1 and t.deleted_at is null
+               and t.occurred_on >= $2::date and t.occurred_on < ($2::date + interval '1 month')
+             group by t.account_id
+           ), received as (
+             select t.counter_account_id as id, sum(t.amount) as delta
+             from transactions t
+             where t.household_id = $1 and t.deleted_at is null
+               and t.kind in ('transfer', 'saving')
+               and t.occurred_on >= $2::date and t.occurred_on < ($2::date + interval '1 month')
+             group by t.counter_account_id
+           )
+           select a.id, a.name, a.kind, a.opening_balance,
+             coalesce(ap.delta, 0) + coalesce(rc.delta, 0) as balance
            from accounts a
+           left join applied ap on ap.id = a.id
+           left join received rc on rc.id = a.id
            where a.household_id = $1 and a.archived = false
            order by a.name`,
           [householdId, start]

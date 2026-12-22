@@ -35,7 +35,9 @@
   let addError = $state('');
   let saving = $state(false);
   let scanning = $state(false);
+  let scanMode = $state<'image' | 'text'>('image');
   let scanPreview = $state('');
+  let pastedText = $state('');
   let scanError = $state('');
   let aiFilled = $state(false);
   let dragOver = $state(false);
@@ -108,6 +110,29 @@
     void runScan(scanPreview);
   }
 
+  async function runTextScan() {
+    const text = pastedText.trim();
+    if (!text || scanning || saving) return;
+    scanning = true;
+    scanError = '';
+    aiFilled = false;
+    try {
+      const suggestion = await api.analyzeText({ text, today: todayISO() });
+      applySuggestion(suggestion);
+      aiFilled = true;
+    } catch (err) {
+      scanError = err instanceof Error ? err.message : 'Gagal menganalisa teks.';
+    } finally {
+      scanning = false;
+    }
+  }
+
+  function switchMode(mode: 'image' | 'text') {
+    if (scanning || saving || scanMode === mode) return;
+    scanMode = mode;
+    scanError = '';
+  }
+
   function openPicker() {
     if (scanning || saving) return;
     scanInput?.click();
@@ -156,7 +181,42 @@
     </div>
   </div>
   <form id="tx-form" class="sheet-body form-stack" onsubmit={submitAdd} aria-busy={saving || scanning}>
-    <section class="ai-scan" aria-label="Scan struk" aria-busy={scanning}>
+    <section class="ai-scan" aria-label="Isi cepat dengan AI" aria-busy={scanning}>
+      <div class="scan-modes" role="group" aria-label="Metode isi cepat">
+        <button type="button" class="scan-mode" aria-pressed={scanMode === 'image'} onclick={() => switchMode('image')} disabled={scanning || saving}>Scan Struk</button>
+        <button type="button" class="scan-mode" aria-pressed={scanMode === 'text'} onclick={() => switchMode('text')} disabled={scanning || saving}>Tempel Teks</button>
+      </div>
+      {#if scanMode === 'text'}
+        <div class="text-scan" class:failed={!!scanError}>
+          <label class="sr-only" for="ai-text">Teks pengeluaran</label>
+          <textarea
+            id="ai-text"
+            rows="5"
+            bind:value={pastedText}
+            placeholder="Tempel struk, pesan pembayaran, atau catatan pengeluaran…"
+            disabled={scanning || saving}
+            aria-busy={scanning}
+          ></textarea>
+          {#if scanError}
+            <p class="form-error" role="alert">{scanError}</p>
+          {:else if aiFilled}
+            <p class="scan-ok">Terisi AI. Periksa isian lalu simpan.</p>
+          {/if}
+          <button
+            type="button"
+            class="scan-analyze"
+            onclick={runTextScan}
+            disabled={scanning || saving || !pastedText.trim()}
+          >
+            {#if scanning}
+              <span class="spinner" aria-hidden="true"></span>
+              Menganalisa…
+            {:else}
+              Analisa Teks
+            {/if}
+          </button>
+        </div>
+      {:else}
       <div
         class="scan-drop"
         class:dragover={dragOver}
@@ -212,6 +272,7 @@
           <button type="button" class="scan-hit" aria-label="Pilih gambar struk" onclick={openPicker}></button>
         {/if}
       </div>
+      {/if}
     </section>
 
     <div class="amount-card">

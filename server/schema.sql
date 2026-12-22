@@ -285,6 +285,9 @@ create unique index if not exists transactions_household_client_key on transacti
 create index if not exists accounts_household_idx on accounts(household_id);
 create index if not exists categories_household_idx on categories(household_id);
 create index if not exists transactions_household_month_idx on transactions(household_id, occurred_on desc);
+create index if not exists transactions_account_idx on transactions(account_id);
+create index if not exists transactions_category_idx on transactions(category_id);
+create index if not exists budget_lines_category_idx on budget_lines(category_id);
 create index if not exists budget_months_household_idx on budget_months(household_id);
 
 -- Kantong was retired: accounts are the monthly envelopes now. Each active

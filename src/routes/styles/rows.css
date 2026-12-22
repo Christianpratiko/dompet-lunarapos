@@ -1,5 +1,5 @@
   /* ---- rows ---- */
-  .var-row, .editor-row, .form-row {
+  .var-row, .form-row {
     padding: 13px 16px;
   }
   .row-text.as-button, .row-right.as-button, .var-row { border: 0; background: transparent; padding-left: 16px; padding-right: 16px; }

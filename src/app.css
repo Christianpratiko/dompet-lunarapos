@@ -140,7 +140,6 @@ button { cursor: pointer; }
 }
 
 .muted { color: var(--muted); }
-.meta { color: var(--meta); font-size: var(--fs-meta); }
 
 /* list row primitive: leading | main | trailing */
 .row {
@@ -343,21 +342,6 @@ button { cursor: pointer; }
   line-height: 1.4;
   color: var(--danger);
 }
-
-.bar {
-  height: 8px;
-  border-radius: var(--radius-pill);
-  background: var(--border-soft);
-  overflow: hidden;
-}
-.bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-}
-.bar.ok > span { background: var(--success); }
-.bar.warn > span { background: var(--warning); }
-.bar.over > span { background: var(--danger); }
 
 .sr-only {
   position: absolute; width: 1px; height: 1px;

@@ -11,8 +11,7 @@ let initialized = false;
 export const pwa = $state({
   installed: false,
   standalone: false,
-  ios: false,
-  canPrompt: false
+  ios: false
 });
 
 export function initPwa(): void {
@@ -33,12 +32,10 @@ export function initPwa(): void {
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
     deferredPrompt = event as BeforeInstallPromptEvent;
-    pwa.canPrompt = true;
   });
 
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
-    pwa.canPrompt = false;
     pwa.installed = true;
   });
 }
@@ -51,7 +48,6 @@ export async function promptInstall(): Promise<InstallOutcome> {
   const event = deferredPrompt;
   if (!event) return 'instructions';
   deferredPrompt = null;
-  pwa.canPrompt = false;
   try {
     await event.prompt();
     const choice = await event.userChoice;

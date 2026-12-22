@@ -22,14 +22,12 @@ export interface Category {
 
 export interface Transaction {
   id: string;
-  clientId: string;
   kind: TxKind;
   occurredOn: string;
   amount: number;
   accountId: string;
   categoryId?: string;
   note?: string;
-  updatedAt?: string;
   deletedAt?: string | null;
 }
 
