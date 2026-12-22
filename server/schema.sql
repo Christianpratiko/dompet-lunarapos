@@ -141,7 +141,6 @@ create table if not exists kantongs (
   household_id uuid not null references households(id) on delete cascade,
   name text not null,
   color text not null default '#0071E3',
-  budget numeric(14,2) not null default 0,
   sort_order int not null default 0,
   archived bool not null default false,
   created_at timestamptz not null default now()
@@ -160,6 +159,17 @@ create table if not exists kantong_logs (
   deleted_at timestamptz
 );
 alter table kantong_logs add column if not exists household_id uuid references households(id) on delete cascade;
+
+-- A kantong's allocation target is planned per month, like budget_lines.
+create table if not exists kantong_budgets (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references households(id) on delete cascade,
+  kantong_id uuid not null references kantongs(id) on delete cascade,
+  budget_month_id uuid not null references budget_months(id) on delete cascade,
+  allocation numeric(14,2) not null default 0,
+  unique (kantong_id, budget_month_id)
+);
+create index if not exists kantong_budgets_household_idx on kantong_budgets(household_id);
 
 -- One-time backfill for databases created by the old single-household schema.
 do $$
@@ -296,4 +306,21 @@ begin
     alter table kantong_logs drop column item_id;
   end if;
   drop table if exists kantong_items;
+end $$;
+
+-- Kantong allocation became month-scoped (kantong_budgets). Copy the old
+-- household-wide value into every month that already exists, then drop the
+-- column so a new month starts from 0 (copy it explicitly with /months/copy).
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+             where table_name = 'kantongs' and column_name = 'budget') then
+    insert into kantong_budgets (household_id, kantong_id, budget_month_id, allocation)
+    select k.household_id, k.id, bm.id, k.budget
+    from kantongs k
+    join budget_months bm on bm.household_id = k.household_id
+    where k.budget <> 0
+    on conflict (kantong_id, budget_month_id) do nothing;
+    alter table kantongs drop column budget;
+  end if;
 end $$;

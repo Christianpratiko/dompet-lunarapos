@@ -1,4 +1,4 @@
-# Dompet Keluarga
+# Dompet Lunara
 
 Budgeting bulanan keluarga sebagai PWA responsif (HP / tablet / PC), dengan data di Postgres.
 
@@ -9,8 +9,9 @@ docker compose up --build -d
 ```
 
 - App: http://localhost:3000
-- API: `/api/health`, `/api/state?month=YYYY-MM`, `/api/transactions`, `/api/categories/:id/planned`, `/api/households`, `/api/invites/:token`, `/api/ai/receipt`
+- API: `/api/health`, `/api/state?month=YYYY-MM`, `/api/transactions`, `/api/categories/:id/planned`, `/api/categories/:id/actual`, `/api/kantongs`, `/api/kantong-logs`, `/api/months/copy`, `/api/households`, `/api/invites/:token`, `/api/ai/receipt`
 - DB: Postgres eksternal via `DATABASE_URL` di `.env`
+- Layanan OCR berjalan sebagai container `ocr` di stack compose yang sama.
 
 ## Scan struk AI
 
@@ -28,9 +29,12 @@ Aktifkan dengan variabel env di `.env` (lihat `.env.example`):
 - `AI_MODEL` (default `gpt-4o-mini`)
 - `AI_BASE_URL` (default `https://api.openai.com/v1`; bisa diarahkan ke provider
   OpenAI-compatible lain seperti OpenRouter)
+- `AI_RATE_LIMIT_MAX` (default `10`) dan `AI_RATE_LIMIT_WINDOW_MS` (default
+  `60000`): batas scan per pengguna per jendela waktu; kelebihan mengembalikan
+  429 `rate_limited` dengan header `Retry-After`.
 
 Pos anggaran yang ditawarkan ke AI sama dengan pilihan di form transaksi:
-kategori variabel keluarga dan kantong (global atau per barang).
+kategori variabel keluarga dan kantong.
 
 Layanan OCR berjalan sebagai container `ocr` (lihat `docker-compose.yml`,
 `OCR_URL` default `http://ocr:8000`). Endpoint-nya: `POST /ocr`
@@ -69,10 +73,17 @@ flowchart LR
 ```
 
 - `src/` frontend SvelteKit (Svelte 5 runes), output statis + SPA fallback.
-- `server/` API Express + `pg`, skema di `server/schema.sql`, helper keluarga
-  & undangan di `server/households.mjs`, bootstrap akun default per keluarga
-  di `server/seed.mjs` (tanpa data demo).
+- `server/` API Express + `pg`, skema di `server/schema.sql`, helper DB di
+  `server/db.mjs`, helper keluarga & undangan di `server/households.mjs`,
+  bootstrap akun default per keluarga di `server/seed.mjs` (tanpa data demo).
+- `ocr/` layanan PaddleOCR (server HTTP stdlib Python, `POST /ocr` dan `GET /health`).
 - `Dockerfile` multi-stage: build PWA lalu jalankan API yang juga menyajikan file statis.
+- Rencana anggaran dan alokasi kantong bersifat per bulan: `budget_lines`
+  (per kategori) dan `kantong_budgets` (per kantong), dihubungkan lewat
+  `budget_months`. `POST /api/months/copy` menyalin struktur rencana ke bulan
+  lain dengan alokasi 0.
+- Setiap bulan dapat punya data sendiri; `GET /api/state?month=YYYY-MM`
+  mengembalikan transaksi, rencana, alokasi kantong, dan log kantong bulan itu.
 
 
 ## Invarian uang
@@ -86,6 +97,6 @@ flowchart LR
 
 | Lebar | Layout |
 |---|---|
-| < 640 | satu kolom, bottom nav, gutter 16px |
-| 640–1023 | dua kolom amplop, gutter 18px |
-| ≥ 1024 | sidebar nav, gutter 22px |
+| < 640 | satu kolom, bottom dock, gutter 16px |
+| 640–1023 | frame ponsel 393px di atas stage, gutter 18px |
+| ≥ 1024 | frame ponsel yang sama, gutter 22px |

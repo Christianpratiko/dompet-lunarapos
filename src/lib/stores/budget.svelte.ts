@@ -131,13 +131,13 @@ export async function removeTransaction(id: string): Promise<void> {
 export async function createKantong(input: { name: string; budget: number }): Promise<Kantong> {
   const palette = ['#0071E3', '#34C759', '#FF9F0A', '#AF52DE', '#FF3B30'];
   const color = palette[budget.state.kantongs.length % palette.length];
-  const saved = await api.createKantong({ ...input, color });
+  const saved = await api.createKantong({ ...input, color, month: budget.state.month });
   budget.state = { ...budget.state, kantongs: [...budget.state.kantongs, saved] };
   return saved;
 }
 
 export async function updateKantong(id: string, input: { name?: string; budget?: number }): Promise<void> {
-  await api.updateKantong(id, input);
+  await api.updateKantong(id, { ...input, month: budget.state.month });
   budget.state = {
     ...budget.state,
     kantongs: budget.state.kantongs.map((k) => {

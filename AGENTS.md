@@ -57,29 +57,33 @@ an older image than the working tree.
 | `src/app.css` | Design tokens + global primitives. All styling starts here. |
 | `src/routes/+layout.svelte` | Auth gate only (login vs app). |
 | `src/routes/+page.svelte` | Thin composition root: tab state, open sheets, view wiring. |
-| `src/routes/page.css` | Styles for the app shell and components (imported by `+page.svelte`). |
+| `src/routes/styles/` | Styles for the app shell and components, split by surface (`index.css` imports them; imported by `+page.svelte`). |
 | `src/routes/login/` | Google / dummy sign-in page. |
 | `src/routes/invite/[token]/` | Accept a one-time household invite link. |
 | `src/lib/types.ts` | Domain types. |
-| `src/lib/budget.ts` | Pure money math: plan summary, category actuals, kantong stats. |
+| `src/lib/budget.ts` | Pure money math: plan summary, category actuals, category progress, kantong stats. |
+| `src/lib/image.ts` | Downscales a picked receipt image to a JPEG data URL for the AI scan. |
+| `src/lib/amountInput.ts` | Amount input formatter/parser action. |
 | `src/lib/money.ts` | IDR formatting/parsing, dates, month math. |
 | `src/lib/stores/budget.svelte.ts` | Client state (runes) + API actions. |
-| `src/lib/stores/{toast,confirm}.svelte.ts` | Tiny cross-cutting UI state (toast, delete confirm). |
+| `src/lib/stores/{toast,confirm,auth,network,pwa}.svelte.ts` | Cross-cutting UI state (toast, delete confirm, session, pending requests, install prompt). |
 | `src/lib/api.ts` | Typed wrapper over the HTTP API. |
 | `src/lib/components/AppHeader.svelte`, `TabBar.svelte`, `Toast.svelte`, `BottomSheet.svelte`, `ConfirmSheet.svelte` | Shell and shared UI. |
-| `src/lib/components/views/` | HomeView, KantongView, PlanView. |
-| `src/lib/components/sheets/` | One component per bottom sheet (add tx, detail, plan item, kantong, Q×P, fixed actual, month picker, family/invite). |
+| `src/lib/components/views/` | HomeView, KantongView, PlanView, OnboardingView. |
+| `src/lib/components/sheets/` | One component per bottom sheet (add tx + AI scan, detail, plan item, kantong, kantong edit, fixed actual, month picker, family/invite, install). |
 | `server/index.mjs` | Bootstrap only: mount routers, static, fallback, start. |
-| `server/db.mjs`, `server/auth.mjs` | Pool/queries helpers and auth/session helpers. |
+| `server/db.mjs`, `server/auth.mjs` | Pool/queries helpers (incl. `ensureBudgetMonth`, `upsertBudgetLine`, `upsertKantongBudget`) and auth/session helpers. |
 | `server/households.mjs` | Household membership helpers, `requireHousehold`, household/invite routes. |
-| `server/routes/` | `auth.mjs`, `state.mjs`, `plan.mjs`, `kantongs.mjs`. |
+| `server/routes/` | `auth.mjs`, `state.mjs`, `plan.mjs`, `kantongs.mjs`, `ai.mjs`. |
 | `server/schema.sql` | Live schema, applied on every boot (idempotent). |
 | `server/seed.mjs` | Ensures each household has a default `Tunai` account. |
+| `ocr/` | PaddleOCR HTTP service (`POST /ocr`, `GET /health`) used by the AI receipt scan. |
 
 ## Money invariants (do not break)
 
 - Transfer and saving transactions are **never** spending. Enforced by the DB
-  `check` constraint and by `isSpend()` / the `v_month_spend` view.
+  `check` constraint and by `isSpend()` / the `v_month_spend` view (the view is
+  a read-only reference; app queries filter `kind = 'expense'` directly).
 - Actuals are always aggregated from transactions, never typed in by hand.
   Fixed-line "terbayar" is stored as a single expense transaction replaced via
   `PATCH /api/categories/:id/actual`; Kantong actuals come from `kantong_logs`.
@@ -103,8 +107,7 @@ an older image than the working tree.
   background. Tabs live in the floating bottom bar (Ringkasan / Kantong /
   Rencana) plus the blue + button for transactions.
 - Keep the app generic. Do not reintroduce a specific person, household, or
-  child's name into routes, labels, or seed data. Kantong items are
-  user-defined rows (name, qty, unit price), never hardcoded IDs.
+  child's name into routes, labels, or seed data.
 - Use semantic HTML and keep a11y: labels for inputs, `aria-current` on the
   active nav link, `role="progressbar"` with values on budget bars.
 - Use tabular numerals (`.money` class) for any aligned amount.
@@ -117,7 +120,7 @@ an older image than the working tree.
 - Household data isolation: every data route uses `requireHousehold(pool)` and
   filters/writes by `req.household.id`. Never query `accounts`, `categories`,
   `transactions`, `budget_months`, `kantongs`, or `kantong_logs` without the
-  household scope. Child rows (`budget_lines`, `kantong_items`) are scoped
+  household scope. Child rows (`budget_lines`, `kantong_budgets`) are scoped
   through their parent and validated explicitly on write.
 - Single-family rule: `household_members` has a unique index on `user_id`, so a
   user is either owner (created) or member (joined) of exactly one household at
@@ -141,9 +144,18 @@ an older image than the working tree.
   move into one legacy household, extra memberships are deduped to the active
   household, and empty orphan households are removed. Do not drop that
   migration path while old deployments may exist.
-- New revamp tables: `kantongs`, `kantong_items`, `kantong_logs` (soft delete
-  via `deleted_at`, idempotent `client_id`). `GET /api/state?month=YYYY-MM`
-  returns month-scoped transactions, planned lines and kantong logs.
+- Kantong tables: `kantongs` (archived flag; no stored allocation) and
+  `kantong_logs` (soft delete via `deleted_at`, idempotent `client_id`). A
+  kantong's allocation target is per month in `kantong_budgets`
+  (`allocation`), joined through `budget_months`, exactly like `budget_lines`
+  for categories (`planned` + `rollover`). `GET /api/state?month=YYYY-MM`
+  returns month-scoped transactions, planned lines, kantong allocations and
+  kantong logs.
+- `POST /api/ai/receipt` is rate limited per user in memory
+  (`AI_RATE_LIMIT_MAX` default 10 per `AI_RATE_LIMIT_WINDOW_MS` default 60000
+  ms; 429 `rate_limited`). The OCR service is `OCR_URL` (default
+  `http://ocr:8000`); AI provider is OpenAI-compatible via `AI_API_KEY`,
+  `AI_MODEL`, `AI_BASE_URL`.
 - The app is fully client-rendered (`ssr = false`, `prerender = true`); `express`
   serves `public/index.html` as the SPA fallback for non-API routes.
 - `DATABASE_URL` is required by the server and docker compose; `PORT` defaults

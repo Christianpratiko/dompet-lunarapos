@@ -50,6 +50,36 @@ export const toKantongLog = (r) => ({
   description: r.description
 });
 
+/**
+ * Insert-on-conflict helpers shared by the plan, kantong and copy-month routes.
+ * They accept a pool or a checked-out client so callers can group them in one transaction.
+ */
+export async function ensureBudgetMonth(db, householdId, month) {
+  const { rows } = await db.query(
+    `insert into budget_months (household_id, month) values ($1, $2::date)
+     on conflict (household_id, month) do update set month = excluded.month returning id`,
+    [householdId, month]
+  );
+  return rows[0].id;
+}
+
+export async function upsertBudgetLine(db, budgetMonthId, categoryId, planned) {
+  await db.query(
+    `insert into budget_lines (budget_month_id, category_id, planned) values ($1,$2,$3)
+     on conflict (budget_month_id, category_id) do update set planned = excluded.planned`,
+    [budgetMonthId, categoryId, planned]
+  );
+}
+
+export async function upsertKantongBudget(db, householdId, kantongId, budgetMonthId, allocation) {
+  await db.query(
+    `insert into kantong_budgets (household_id, kantong_id, budget_month_id, allocation)
+     values ($1, $2, $3, $4)
+     on conflict (kantong_id, budget_month_id) do update set allocation = excluded.allocation`,
+    [householdId, kantongId, budgetMonthId, allocation]
+  );
+}
+
 const MONTH_RE = /^\d{4}-\d{2}$/;
 
 export const normalizeMonth = (v) =>

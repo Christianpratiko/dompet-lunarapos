@@ -40,7 +40,8 @@ The system runs in three gears, all present here:
   invite screens use the same chapter because they carry a narrative or a
   choice.
 - **Transaction mode** — the entry form, settings rows and lists: tighter
-  spacing, utility controls, dense labels (`/transactions`, `/settings`).
+  spacing, utility controls, dense labels (`src/lib/components/sheets/*.svelte`,
+  `src/routes/styles/*.css`).
 - **Welcome mode** — sign-in: a quiet, centered brand lockup on the light
   canvas with one decisive action, no dark chapter and no card around a
   single button (`src/routes/login/+page.svelte`).
@@ -76,7 +77,7 @@ metadata, navigation, filters, and dense form UI.
 | Name | Value | Role | Token |
 |---|---|---|---|
 | Absolute Black | `#000000` | Hero chapter canvas | `--ink` |
-| Pale Apple Gray | `#f5f5f7` | Light surface, cards, sidebar | `--surface-warm` |
+| Pale Apple Gray | `#f5f5f7` | Light surface, cards, page canvas | `--surface-warm` |
 | Near-Black Ink | `#1d1d1f` | Primary text, dark-fill controls | `--fg` |
 
 ### Secondary & Accent
@@ -243,12 +244,15 @@ Reference values are CSS px at the default root size; implementation uses the
 
 ### Cards & Containers
 
-- **Envelope cards:** white with `--border-soft`, 18px radius; hover raises to
-  `--elev-soft` and border `--border` (`src/lib/components/EnvelopeCard.svelte`).
-- **Warm stat tiles:** `--surface-warm` fill, 18px radius, no border
-  (`.stat` on the dashboard).
-- **Utility cards:** `.card` for bordered panels (settings status); `.card-warm`
-  for grey fills.
+- **Card surfaces:** white (`--bg`) with a 4% `--fg` border tint, 18px radius,
+  `--elev-card` shadow (`.card` in `src/routes/styles/shared.css`, `.hero-card`
+  in `src/routes/styles/home.css`); `.list-card` adds `--border-soft` row
+  dividers and clips its children.
+- **Hero dashboard card:** white card holding the remaining balance, the
+  usage bar, and the three metric columns (`.metric`, `.metric-label`,
+  `.metric-value` in `src/routes/styles/home.css`).
+- **Base primitives:** `.card` in `src/app.css` is the flat bordered panel;
+  `.showcase` is the dark chapter used by onboarding/invite.
 - **Brand tile:** `72px` white square, `--border-soft`, `--radius-lg`, and
   `--elev-soft`, holding the `52px` logo. Do not place the logo PNG directly
   on black; its dark outline disappears.
@@ -298,12 +302,12 @@ Reference values are CSS px at the default root size; implementation uses the
 
 ### Navigation
 
-- **Mobile:** frosted bottom bar (`color-mix` 88% white + `blur(20px)`),
-  4 destinations, 23px stroke icons, 10.5px labels.
-- **Desktop (≥1024px):** the same bar becomes a 220px grey sidebar; active item
-  is a white pill with `--elev-ring`.
-- Link hierarchy: active = `--fg`; rest = `--meta`; hover = `--fg-2`. No blue
-  in navigation except the focus ring.
+- **All widths:** a floating frosted pill dock at the bottom of the 393px
+  shell (`src/routes/styles/dock.css`), with 3 destinations (Ringkasan /
+  Rekening / Rencana) plus the blue circular FAB for a new transaction
+  (`src/lib/components/TabBar.svelte`). There is no desktop sidebar.
+- Active tab = `--accent`; rest = `--meta`. Tabs are 19px stroke icons above
+  10px labels.
 
 ### Progress & Status
 
@@ -334,11 +338,15 @@ its type treatment — keep chrome around it thin.
   query container (`container-type: inline-size`). Components inside use
   `cqi` fluid type/spacing instead of viewport units.
 - Gutter `--gutter`: 16px mobile → 18px (≥640) → 22px (≥1024).
-- Showcase sections breathe (hero `64px` top / `52px` bottom); transaction
+- Showcase sections breathe (`--space-8` top, `--space-5` sides); transaction
   sections compress.
+- **Do not:** add a second server-rendered convention — the app is a static
+  SPA; shell styles live in `src/routes/styles/*.css` (imported via
+  `src/routes/styles/index.css`), tokens in `src/app.css`.
 - Welcome mode centers the lockup in the flexible first row and anchors the
   single action above the footer; never float a tiny card in a large void.
-- Envelope grid: 1 column → 2 columns at 640px.
+- Category and kantong lists are single-column rows inside `.list-card` at every
+  width.
 - Use logical properties (`padding-inline`, `margin-block`, `min-block-size`)
   for new CSS so translations and writing modes adapt cleanly.
 
@@ -356,9 +364,9 @@ its type treatment — keep chrome around it thin.
 | Radius | Token | Use |
 |---|---|---|
 | 5px | — | tiny utility tags |
-| 8px | `--radius-sm` | fields, buttons, sidebar items |
+| 8px | `--radius-sm` | fields, buttons, compact utilities |
 | 12px | `--radius-md` | compact panels |
-| 18px | `--radius-lg` | cards, stat tiles |
+| 18px | `--radius-lg` | cards, list rows |
 | 28px | `--radius-xl` | hero chapter corners |
 | 980px | `--radius-pill` | capsules, tags, progress bars |
 | 50% | — | circular controls |
@@ -370,8 +378,8 @@ its type treatment — keep chrome around it thin.
 | Level | Treatment | Use | Token |
 |---|---|---|---|
 | 0 | Flat neutral surface | page, chapters | `--bg`, `--surface-warm`, `--ink` |
-| 1 | Border containment | cards, fields, sidebar active | `--elev-ring` |
-| 2 | Soft shadow | hovered envelope cards | `--elev-soft` |
+| 1 | Border containment | cards, fields | `--elev-ring` |
+| 2 | Soft shadow | brand tiles, splash tile | `--elev-soft` |
 | 3 | Dark-surface stepping | overlays, dark clusters | reserved |
 | 4 | Raised shadow | floating/spotlight elements only | `--elev-raised` |
 | A11y | Blue focus signal | keyboard/selection | `--focus-ring` (fields) + `2px` outline |
@@ -426,10 +434,10 @@ no shadow; the app-icon tile alone may use `--elev-soft`.
  | Name | Width | App changes |
  |---|---|---|
  | Small mobile | ≤374px | single column, tightened controls, centered auth lockup |
- | Mobile | 375–639px | bottom nav, 1-column envelopes, hero full-bleed |
- | Tablet | 640–1023px | 2-column envelope grid, gutter 18px, 393px phone frame |
- | Desktop | 1024–1240px | 220px sidebar, content offset, gutter 22px |
- | Desktop wide | 1241px+ | container capped at 1024px, extra breathing room |
+ | Mobile | 375–639px | bottom dock, 393px shell fills the viewport, gutter 16px |
+ | Tablet | 640–1023px | 393px phone frame (844px tall, 44px radius) on the stage, gutter 18px |
+ | Desktop | 1024–1240px | same phone frame, gutter 22px |
+ | Desktop wide | 1241px+ | same phone frame, extra breathing room |
 
 Dynamic viewport units (`100dvh`) are used for the shell so mobile browser
 chrome does not clip it; auth pages scroll inside `.auth-shell` rather than
@@ -447,14 +455,14 @@ keep primary controls ≥44px (auth CTA 56px) and chips ≥40px.
 ### Collapsing Strategy
 
 - Hero typography scales down in tiers (`clamp`) while keeping hierarchy.
-- Envelope grid collapses to stacked cards with all status info intact.
-- Navigation compresses into the bottom bar; desktop expands it to a sidebar.
+- Category lists stay stacked rows with all status info intact.
+- Navigation is always the floating bottom dock inside the 393px shell.
 - Form option clusters wrap into vertical sequences.
 
-### The Shell Owns the Offset
+### The Shell Owns the Frame
 
-`src/routes/+layout.svelte` applies the desktop sidebar offset (`.shell`
-`margin-left: 220px`). Individual pages must not add their own `margin-left`.
+`src/routes/+page.svelte` renders the `.stage` / `.app-shell` frame and the
+floating dock; individual views must not set their own shell width or margins.
 
 ---
 

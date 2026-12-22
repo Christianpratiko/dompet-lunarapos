@@ -1,4 +1,4 @@
-import type { BudgetState, Category, Kantong } from './types';
+import type { BudgetState, Category, Kantong, Transaction } from './types';
 import { isSpend } from './types';
 
 export interface PlanSummary {
@@ -36,11 +36,32 @@ export function byGroup(categories: Category[], group: Category['group']): Categ
   return categories.filter((c) => c.group === group).sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
-/** Actual spend for one category in the loaded month (transactions are already month-scoped). */
+/** Spend transactions for one category in the loaded month (transactions are already month-scoped). */
+export function categoryTransactions(state: BudgetState, categoryId: string): Transaction[] {
+  return state.transactions.filter((t) => isSpend(t) && t.categoryId === categoryId);
+}
+
+/** Actual spend for one category in the loaded month. */
 export function categoryActual(state: BudgetState, categoryId: string): number {
-  return state.transactions
-    .filter((t) => isSpend(t) && t.categoryId === categoryId)
-    .reduce((s, t) => s + t.amount, 0);
+  return categoryTransactions(state, categoryId).reduce((s, t) => s + t.amount, 0);
+}
+
+export interface CategoryProgress {
+  transactions: Transaction[];
+  actual: number;
+  variance: number;
+  /** Filled share of the planned amount, clamped to 0..100 for the bar. */
+  pct: number;
+  status: BudgetStatusInfo;
+}
+
+/** Everything a category row renders: spend transactions, actual, remaining, bar and status. */
+export function categoryProgress(state: BudgetState, category: Category): CategoryProgress {
+  const transactions = categoryTransactions(state, category.id);
+  const actual = transactions.reduce((s, t) => s + t.amount, 0);
+  const variance = category.planned - actual;
+  const pct = category.planned > 0 ? Math.min(100, Math.round((actual / category.planned) * 100)) : 0;
+  return { transactions, actual, variance, pct, status: budgetStatus(category.planned, actual) };
 }
 
 export function summarizePlan(state: BudgetState): PlanSummary {

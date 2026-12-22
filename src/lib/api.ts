@@ -57,6 +57,7 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
       if (code === 'ocr_failed') throw new Error('Layanan OCR sedang bermasalah. Coba lagi.');
       if (code === 'ocr_empty') throw new Error('Teks struk tidak terbaca. Coba foto ulang dengan lebih jelas.');
       if (code === 'no_categories') throw new Error('Buat pos anggaran di Rencana dulu sebelum memakai AI.');
+      if (code === 'rate_limited' || res.status === 429) throw new Error('Terlalu banyak scan. Coba lagi sebentar lagi.');
       if (code === 'invalid_image') throw new Error('Gambar tidak valid. Gunakan foto JPG, PNG, atau WebP.');
       if (code === 'image_too_large' || res.status === 413) throw new Error('Ukuran gambar terlalu besar.');
       if (res.status === 404) throw new Error('Data tidak ditemukan.');
@@ -94,9 +95,9 @@ export const api = {
   copyMonth: (from: string, to: string) =>
     req<{ ok: boolean }>('/api/months/copy', { method: 'POST', body: JSON.stringify({ from, to }) }),
 
-  createKantong: (body: { name: string; budget: number; color?: string }) =>
+  createKantong: (body: { name: string; budget: number; color?: string; month: string }) =>
     req<Kantong>('/api/kantongs', { method: 'POST', body: JSON.stringify(body) }),
-  updateKantong: (id: string, body: { name?: string; budget?: number }) =>
+  updateKantong: (id: string, body: { name?: string; budget?: number; month?: string }) =>
     req<{ ok: boolean }>(`/api/kantongs/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteKantong: (id: string) => req<void>(`/api/kantongs/${id}`, { method: 'DELETE' }),
   createKantongLog: (body: {

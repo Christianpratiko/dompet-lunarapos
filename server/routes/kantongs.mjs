@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { money, toKantongLog } from '../db.mjs';
+import { money, monthStart, normalizeMonth, toKantongLog, ensureBudgetMonth, upsertKantongBudget } from '../db.mjs';
 import { requireHousehold } from '../households.mjs';
 
 export function kantongsRouter(pool) {
@@ -12,17 +12,22 @@ export function kantongsRouter(pool) {
       const name = String(req.body?.name ?? '').trim().slice(0, 120);
       const budget = Math.max(0, Number(req.body?.budget ?? 0) || 0);
       const color = /^#[0-9a-fA-F]{6}$/.test(String(req.body?.color ?? '')) ? req.body.color : '#0071E3';
+      const month = monthStart(req.body?.month ?? normalizeMonth());
       if (!name) return res.status(400).json({ error: 'name required' });
       const { rows } = await pool.query(
-        `insert into kantongs (household_id, name, budget, color, sort_order)
-         values ($1, $2, $3, $4, coalesce((
+        `insert into kantongs (household_id, name, color, sort_order)
+         values ($1, $2, $3, coalesce((
            select max(sort_order) + 1 from kantongs where household_id = $1
          ), 0))
          returning *`,
-        [householdId, name, budget, color]
+        [householdId, name, color]
       );
       const k = rows[0];
-      res.status(201).json({ id: k.id, name: k.name, color: k.color, budget: money(k.budget), logs: [] });
+      if (budget > 0) {
+        const budgetMonthId = await ensureBudgetMonth(pool, householdId, month);
+        await upsertKantongBudget(pool, householdId, k.id, budgetMonthId, budget);
+      }
+      res.status(201).json({ id: k.id, name: k.name, color: k.color, budget, logs: [] });
     } catch (e) {
       next(e);
     }
@@ -37,22 +42,34 @@ export function kantongsRouter(pool) {
         values.push(body.name.trim().slice(0, 120));
         fields.push(`name = $${values.length}`);
       }
-      if (Number.isFinite(Number(body.budget))) {
-        values.push(Math.max(0, Number(body.budget)));
-        fields.push(`budget = $${values.length}`);
-      }
+      const hasBudget = Number.isFinite(Number(body.budget)) && body.budget !== null;
       if (/^#[0-9a-fA-F]{6}$/.test(String(body.color ?? ''))) {
         values.push(body.color);
         fields.push(`color = $${values.length}`);
       }
-      if (!fields.length) return res.status(400).json({ error: 'nothing to update' });
-      values.push(req.params.id, req.household.id);
-      const { rowCount } = await pool.query(
-        `update kantongs set ${fields.join(', ')}
-         where id = $${values.length - 1} and household_id = $${values.length} and archived = false`,
-        values
-      );
-      res.status(rowCount ? 200 : 404).json(rowCount ? { ok: true } : { error: 'not found' });
+      if (!fields.length && !hasBudget) return res.status(400).json({ error: 'nothing to update' });
+      let rowCount = 1;
+      if (fields.length) {
+        values.push(req.params.id, req.household.id);
+        ({ rowCount } = await pool.query(
+          `update kantongs set ${fields.join(', ')}
+           where id = $${values.length - 1} and household_id = $${values.length} and archived = false`,
+          values
+        ));
+        if (!rowCount) return res.status(404).json({ error: 'not found' });
+      }
+      if (hasBudget) {
+        const allocation = Math.max(0, Number(body.budget));
+        const month = monthStart(body.month ?? normalizeMonth());
+        const { rows: kRows } = await pool.query(
+          'select id from kantongs where id = $1 and household_id = $2 and archived = false',
+          [req.params.id, req.household.id]
+        );
+        if (!kRows[0]) return res.status(404).json({ error: 'not found' });
+        const budgetMonthId = await ensureBudgetMonth(pool, req.household.id, month);
+        await upsertKantongBudget(pool, req.household.id, kRows[0].id, budgetMonthId, allocation);
+      }
+      res.json({ ok: true });
     } catch (e) {
       next(e);
     }

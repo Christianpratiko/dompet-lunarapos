@@ -63,7 +63,7 @@
         <input id="kantong-edit-name" type="text" required bind:value={name} />
       </div>
       <div class="form-row">
-        <label for="kantong-edit-budget">Alokasi (Rp)</label>
+        <label for="kantong-edit-budget">Alokasi Bulan Ini (Rp)</label>
         <input
           id="kantong-edit-budget"
           class="amount-field"

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
-import { toTx, monthStart } from '../db.mjs';
+import { toTx, monthStart, ensureBudgetMonth, upsertBudgetLine } from '../db.mjs';
 import { requireHousehold } from '../households.mjs';
 
 export function planRouter(pool) {
@@ -88,16 +88,8 @@ export function planRouter(pool) {
         [req.params.id, householdId]
       );
       if (!catRows[0]) return res.status(404).json({ error: 'not found' });
-      const { rows } = await pool.query(
-        `insert into budget_months (household_id, month) values ($1, $2::date)
-         on conflict (household_id, month) do update set month = excluded.month returning id`,
-        [householdId, month]
-      );
-      await pool.query(
-        `insert into budget_lines (budget_month_id, category_id, planned) values ($1,$2,$3)
-         on conflict (budget_month_id, category_id) do update set planned = excluded.planned`,
-        [rows[0].id, req.params.id, planned]
-      );
+      const budgetMonthId = await ensureBudgetMonth(pool, householdId, month);
+      await upsertBudgetLine(pool, budgetMonthId, req.params.id, planned);
       res.json({ ok: true, planned });
     } catch (e) {
       next(e);
@@ -124,16 +116,8 @@ export function planRouter(pool) {
         [householdId, group, name]
       );
       const cat = rows[0];
-      const { rows: [bm] } = await pool.query(
-        `insert into budget_months (household_id, month) values ($1, $2::date)
-         on conflict (household_id, month) do update set month = excluded.month returning id`,
-        [householdId, month]
-      );
-      await pool.query(
-        `insert into budget_lines (budget_month_id, category_id, planned) values ($1,$2,$3)
-         on conflict (budget_month_id, category_id) do update set planned = excluded.planned`,
-        [bm.id, cat.id, planned]
-      );
+      const budgetMonthId = await ensureBudgetMonth(pool, householdId, month);
+      await upsertBudgetLine(pool, budgetMonthId, cat.id, planned);
       res.status(201).json({ id: cat.id, name: cat.name, group: cat.group_kind, planned, sortOrder: cat.sort_order });
     } catch (e) {
       next(e);
@@ -171,64 +155,91 @@ export function planRouter(pool) {
    * expense transaction so actuals are still derived from transactions.
    */
   r.patch('/categories/:id/actual', requireHouseholdCtx, async (req, res, next) => {
+    const householdId = req.household.id;
+    const actual = Number(req.body?.actual);
+    if (!Number.isFinite(actual) || actual < 0) return res.status(400).json({ error: 'invalid actual' });
+    const month = monthStart(req.body?.month);
+    const client = await pool.connect();
     try {
-      const householdId = req.household.id;
-      const actual = Number(req.body?.actual);
-      if (!Number.isFinite(actual) || actual < 0) return res.status(400).json({ error: 'invalid actual' });
-      const month = monthStart(req.body?.month);
-      const { rows: catRows } = await pool.query(
+      await client.query('begin');
+      const { rows: catRows } = await client.query(
         'select id, group_kind, name from categories where id = $1 and household_id = $2 and archived = false',
         [req.params.id, householdId]
       );
-      if (!catRows[0]) return res.status(404).json({ error: 'not found' });
-      if (catRows[0].group_kind !== 'fixed') return res.status(400).json({ error: 'only fixed categories' });
+      if (!catRows[0]) {
+        await client.query('rollback');
+        return res.status(404).json({ error: 'not found' });
+      }
+      if (catRows[0].group_kind !== 'fixed') {
+        await client.query('rollback');
+        return res.status(400).json({ error: 'only fixed categories' });
+      }
 
-      await pool.query(
+      await client.query(
         `update transactions set deleted_at = now(), updated_at = now()
          where category_id = $1 and household_id = $2 and kind = 'expense' and deleted_at is null
            and occurred_on >= $3::date and occurred_on < ($3::date + interval '1 month')`,
         [catRows[0].id, householdId, month]
       );
       if (actual > 0) {
-        const { rows: accRows } = await pool.query(
+        const { rows: accRows } = await client.query(
           'select id from accounts where household_id = $1 and archived = false order by name limit 1',
           [householdId]
         );
-        if (!accRows[0]) return res.status(400).json({ error: 'no account configured' });
-        await pool.query(
+        if (!accRows[0]) {
+          await client.query('rollback');
+          return res.status(400).json({ error: 'no account configured' });
+        }
+        await client.query(
           `insert into transactions (household_id, client_id, kind, occurred_on, amount, account_id, category_id, note)
            values ($1, $2, 'expense', $3::date, $4, $5, $6, $7)`,
           [householdId, randomUUID(), month, actual, accRows[0].id, catRows[0].id, catRows[0].name]
         );
       }
+      await client.query('commit');
       res.json({ ok: true, actual });
     } catch (e) {
+      await client.query('rollback').catch(() => {});
       next(e);
+    } finally {
+      client.release();
     }
   });
 
-  /** Copies planned lines from one month to another (target lines are replaced). */
+  /**
+   * Carries the plan structure (categories + kantongs) into another month with
+   * zero allocations. The target month starts empty; each month keeps its own
+   * planned amounts, kantong budgets and logs. Existing target data is kept.
+   */
   r.post('/months/copy', requireHouseholdCtx, async (req, res, next) => {
     try {
       const householdId = req.household.id;
       const from = monthStart(req.body?.from);
       const to = monthStart(req.body?.to);
-      const { rows: [bm] } = await pool.query(
-        `insert into budget_months (household_id, month) values ($1, $2::date)
-         on conflict (household_id, month) do update set month = excluded.month returning id`,
-        [householdId, to]
-      );
+      const budgetMonthId = await ensureBudgetMonth(pool, householdId, to);
       await pool.query(
         `insert into budget_lines (budget_month_id, category_id, planned)
-         select $1, bl.category_id, bl.planned
+         select $1, bl.category_id, 0
          from budget_lines bl
          join budget_months src on src.id = bl.budget_month_id
          join categories c on c.id = bl.category_id
          where src.household_id = $2 and c.household_id = $2 and src.month = $3::date
-         on conflict (budget_month_id, category_id) do update set planned = excluded.planned`,
-        [bm.id, householdId, from]
+         on conflict (budget_month_id, category_id) do nothing`,
+        [budgetMonthId, householdId, from]
       );
-      res.json({ ok: true });
+      const { rowCount: kantongBudgetLines } = await pool.query(
+        `insert into kantong_budgets (household_id, kantong_id, budget_month_id, allocation)
+         select $2, kb.kantong_id, $1, 0
+         from kantong_budgets kb
+         join budget_months src on src.id = kb.budget_month_id
+         join kantongs k on k.id = kb.kantong_id
+         where kb.household_id = $2 and k.household_id = $2 and src.household_id = $2 and src.month = $3::date
+         on conflict (kantong_id, budget_month_id) do nothing`,
+        [budgetMonthId, householdId, from]
+      );
+      res.json({ ok: true, categories: (await pool.query(
+        'select count(*)::int n from budget_lines where budget_month_id = $1', [budgetMonthId]
+      )).rows[0].n, kantongs: kantongBudgetLines });
     } catch (e) {
       next(e);
     }

@@ -4,6 +4,25 @@ import { requireHousehold } from '../households.mjs';
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const IMAGE_DATA_URL = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const RATE_LIMIT_MAX = Number(process.env.AI_RATE_LIMIT_MAX) || 10;
+const RATE_LIMIT_WINDOW_MS = Number(process.env.AI_RATE_LIMIT_WINDOW_MS) || 60_000;
+const rateHits = new Map();
+
+/** Per-user fixed-window limiter: OCR + AI calls are slow and paid. */
+function takeRateLimit(key) {
+  const now = Date.now();
+  for (const [k, v] of rateHits) if (v.resetAt <= now) rateHits.delete(k);
+  const entry = rateHits.get(key);
+  if (!entry || entry.resetAt <= now) {
+    rateHits.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return { ok: true, retryAfterSec: 0 };
+  }
+  if (entry.count >= RATE_LIMIT_MAX) {
+    return { ok: false, retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
+  }
+  entry.count += 1;
+  return { ok: true, retryAfterSec: 0 };
+}
 
 function todayJakarta() {
   return new Intl.DateTimeFormat('en-CA', {
@@ -145,6 +164,11 @@ export function aiRouter(pool) {
 
   r.post('/receipt', requireHouseholdCtx, async (req, res, next) => {
     try {
+      const limit = takeRateLimit(req.user.id);
+      if (!limit.ok) {
+        res.set('Retry-After', String(limit.retryAfterSec));
+        return res.status(429).json({ error: 'rate_limited' });
+      }
       const rawImage = req.body?.image;
       const match = typeof rawImage === 'string' ? IMAGE_DATA_URL.exec(rawImage.trim()) : null;
       if (!match) return res.status(400).json({ error: 'invalid_image' });

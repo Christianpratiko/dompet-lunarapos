@@ -1,7 +1,7 @@
 <script lang="ts">
   import { setFixedActual } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
-  import { categoryActual, budgetStatus } from '$lib/budget';
+  import { categoryActual, budgetStatus, categoryProgress } from '$lib/budget';
   import type { PlanSummary } from '$lib/budget';
   import { formatNumber } from '$lib/money';
   import type { BudgetState, Category } from '$lib/types';
@@ -107,9 +107,10 @@
       </div>
       <div class="list-card">
         {#each fixedExpenses as item (item.id)}
-          {@const actual = categoryActual(data, item.id)}
+          {@const progress = categoryProgress(data, item)}
+          {@const actual = progress.actual}
           {@const isPaid = item.planned > 0 && actual >= item.planned}
-          {@const variance = item.planned - actual}
+          {@const variance = progress.variance}
           <div class="row">
             <div class="row-main inline">
               <button type="button" class="check" class:checked={isPaid} onclick={() => toggleFixed(item)} aria-label={`Tandai ${item.name} lunas`} aria-busy={busyFixedId === item.id} disabled={busyFixedId !== null}>
@@ -126,7 +127,7 @@
             </div>
             <button type="button" class="row-right as-button" onclick={() => onFixed(item)}>
               <span class="row-amount">Rp {formatNumber(actual)}</span>
-              <span class="row-status" class:blue={variance > 0} class:red={variance < 0} class:amber={variance === 0 && budgetStatus(item.planned, actual).status === 'tight'}>
+              <span class="row-status" class:blue={variance > 0} class:red={variance < 0} class:amber={variance === 0 && progress.status.status === 'tight'}>
                 {item.planned === 0
                   ? 'Rp 0'
                   : variance > 0
@@ -152,17 +153,15 @@
       </div>
       <div class="list-card">
         {#each variableExpenses as cat (cat.id)}
-          {@const txs = data.transactions.filter((t) => t.kind === 'expense' && t.categoryId === cat.id)}
-          {@const actual = txs.reduce((s, t) => s + t.amount, 0)}
-          {@const variance = cat.planned - actual}
-          {@const pct = cat.planned > 0 ? Math.min(100, Math.round((actual / cat.planned) * 100)) : 0}
-          {@const status = budgetStatus(cat.planned, actual).status}
+          {@const progress = categoryProgress(data, cat)}
+          {@const actual = progress.actual}
+          {@const variance = progress.variance}
           <button type="button" class="var-row" onclick={() => onDetail(cat.id)}>
             <span class="var-top">
               <span class="var-left">
                 <span class="row-title">
                   {cat.name}
-                  <span class="count">({txs.length})</span>
+                  <span class="count">({progress.transactions.length})</span>
                 </span>
                 <span class="row-sub tnum">Terpakai Rp {formatNumber(actual)} dari Rp {formatNumber(cat.planned)}</span>
               </span>
@@ -175,7 +174,7 @@
               </span>
             </span>
             <span class="mini-bar">
-              <span class="mini-fill {status === 'over' ? 'red' : status === 'tight' ? 'amber' : 'blue'}" style="width: {pct}%"></span>
+              <span class="mini-fill {progress.status.status === 'over' ? 'red' : progress.status.status === 'tight' ? 'amber' : 'blue'}" style="width: {progress.pct}%"></span>
             </span>
           </button>
         {:else}

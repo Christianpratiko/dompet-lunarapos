@@ -32,7 +32,8 @@ export function stateRouter(pool) {
         { rows: txs },
         { rows: planned },
         { rows: kantongs },
-        { rows: kLogs }
+        { rows: kLogs },
+        { rows: kBudgets }
       ] = await Promise.all([
         pool.query('select * from accounts where household_id = $1 and archived = false order by name', [householdId]),
         pool.query(
@@ -64,10 +65,18 @@ export function stateRouter(pool) {
              and kl.occurred_on >= $2::date and kl.occurred_on < ($2::date + interval '1 month')
            order by kl.occurred_on desc, kl.updated_at desc`,
           [householdId, start]
+        ),
+        pool.query(
+          `select kb.kantong_id, kb.allocation
+           from kantong_budgets kb
+           join budget_months bm on bm.id = kb.budget_month_id
+           where kb.household_id = $1 and bm.household_id = $1 and bm.month = $2::date`,
+          [householdId, start]
         )
       ]);
 
       const plannedByCat = new Map(planned.map((p) => [p.category_id, money(p.planned) + money(p.rollover)]));
+      const allocationByKantong = new Map(kBudgets.map((b) => [b.kantong_id, money(b.allocation)]));
       const logsByKantong = new Map();
       for (const log of kLogs) {
         if (!logsByKantong.has(log.kantong_id)) logsByKantong.set(log.kantong_id, []);
@@ -90,7 +99,7 @@ export function stateRouter(pool) {
           id: k.id,
           name: k.name,
           color: k.color,
-          budget: money(k.budget),
+          budget: allocationByKantong.get(k.id) ?? 0,
           logs: logsByKantong.get(k.id) ?? []
         }))
       });

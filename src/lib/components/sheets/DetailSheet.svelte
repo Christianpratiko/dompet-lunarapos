@@ -3,7 +3,7 @@
   import { budget, removeTransaction } from '$lib/stores/budget.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
-  import { categoryActual } from '$lib/budget';
+  import { categoryProgress } from '$lib/budget';
   import { formatNumber, formatSigned, moneyKindMeta, shortDate } from '$lib/money';
   import type { Category, Transaction } from '$lib/types';
 
@@ -13,11 +13,9 @@
     onAdd
   }: { category: Category; onClose: () => void; onAdd: (categoryId: string) => void } = $props();
 
-  const actual = $derived(categoryActual(budget.state, category.id));
-  const variance = $derived(category.planned - actual);
-  const transactions = $derived(
-    budget.state.transactions.filter((t) => t.kind === 'expense' && t.categoryId === category.id)
-  );
+  const progress = $derived(categoryProgress(budget.state, category));
+  const variance = $derived(progress.variance);
+  const transactions = $derived(progress.transactions);
 
   function deleteTx(tx: Transaction) {
     const note = tx.note ?? category.name;
