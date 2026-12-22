@@ -61,7 +61,7 @@ an older image than the working tree.
 | `src/routes/login/` | Google / dummy sign-in page. |
 | `src/routes/invite/[token]/` | Accept a one-time household invite link. |
 | `src/lib/types.ts` | Domain types. |
-| `src/lib/budget.ts` | Pure money math: plan summary, category actuals, category progress, kantong stats. |
+| `src/lib/budget.ts` | Pure money math: plan summary, category actuals, category progress, account stats. |
 | `src/lib/image.ts` | Downscales a picked receipt image to a JPEG data URL for the AI scan. |
 | `src/lib/amountInput.ts` | Amount input formatter/parser action. |
 | `src/lib/money.ts` | IDR formatting/parsing, dates, month math. |
@@ -69,12 +69,12 @@ an older image than the working tree.
 | `src/lib/stores/{toast,confirm,auth,network,pwa}.svelte.ts` | Cross-cutting UI state (toast, delete confirm, session, pending requests, install prompt). |
 | `src/lib/api.ts` | Typed wrapper over the HTTP API. |
 | `src/lib/components/AppHeader.svelte`, `TabBar.svelte`, `Toast.svelte`, `BottomSheet.svelte`, `ConfirmSheet.svelte` | Shell and shared UI. |
-| `src/lib/components/views/` | HomeView, KantongView, PlanView, OnboardingView. |
-| `src/lib/components/sheets/` | One component per bottom sheet (add tx + AI scan, detail, plan item, kantong, kantong edit, fixed actual, month picker, family/invite, install). |
+| `src/lib/components/views/` | HomeView, AccountsView, PlanView, OnboardingView. |
+| `src/lib/components/sheets/` | One component per bottom sheet (add tx + AI scan, detail, plan item, account, account edit, fixed actual, month picker, family/invite, install). |
 | `server/index.mjs` | Bootstrap only: mount routers, static, fallback, start. |
-| `server/db.mjs`, `server/auth.mjs` | Pool/queries helpers (incl. `ensureBudgetMonth`, `upsertBudgetLine`, `upsertKantongBudget`) and auth/session helpers. |
+| `server/db.mjs`, `server/auth.mjs` | Pool/queries helpers (incl. `ensureBudgetMonth`, `upsertBudgetLine`) and auth/session helpers. |
 | `server/households.mjs` | Household membership helpers, `requireHousehold`, household/invite routes. |
-| `server/routes/` | `auth.mjs`, `state.mjs`, `plan.mjs`, `kantongs.mjs`, `ai.mjs`. |
+| `server/routes/` | `auth.mjs`, `state.mjs`, `plan.mjs`, `accounts.mjs`, `ai.mjs`. |
 | `server/schema.sql` | Live schema, applied on every boot (idempotent). |
 | `server/seed.mjs` | Ensures each household has a default `Tunai` account. |
 | `ocr/` | PaddleOCR HTTP service (`POST /ocr`, `GET /health`) used by the AI receipt scan. |
@@ -86,7 +86,8 @@ an older image than the working tree.
   a read-only reference; app queries filter `kind = 'expense'` directly).
 - Actuals are always aggregated from transactions, never typed in by hand.
   Fixed-line "terbayar" is stored as a single expense transaction replaced via
-  `PATCH /api/categories/:id/actual`; Kantong actuals come from `kantong_logs`.
+  `PATCH /api/categories/:id/actual`; account actuals are aggregated from
+  expense transactions on that account.
 - Delete is a soft delete (`deleted_at`); other devices must be able to observe it.
 - `client_id` is unique per household transaction/log: an offline retry can
   never double-count money. POST is idempotent on `(household_id, client_id)`.
@@ -115,13 +116,13 @@ an older image than the working tree.
 ## Gotchas
 
 - `server/seed.mjs` only ensures each household has a default account (`Tunai`);
-  it does not seed demo categories, plan lines, or kantongs, so a fresh
-  household starts empty.
+  it does not seed demo categories or plan lines, so a fresh household starts
+  empty.
 - Household data isolation: every data route uses `requireHousehold(pool)` and
   filters/writes by `req.household.id`. Never query `accounts`, `categories`,
-  `transactions`, `budget_months`, `kantongs`, or `kantong_logs` without the
-  household scope. Child rows (`budget_lines`, `kantong_budgets`) are scoped
-  through their parent and validated explicitly on write.
+  `transactions`, or `budget_months` without the household scope. Child rows
+  (`budget_lines`, `account_budgets`) are scoped through their parent and
+  validated explicitly on write.
 - Single-family rule: `household_members` has a unique index on `user_id`, so a
   user is either owner (created) or member (joined) of exactly one household at
   a time, never multiple. New logins get no household automatically:
@@ -144,13 +145,15 @@ an older image than the working tree.
   move into one legacy household, extra memberships are deduped to the active
   household, and empty orphan households are removed. Do not drop that
   migration path while old deployments may exist.
-- Kantong tables: `kantongs` (archived flag; no stored allocation) and
-  `kantong_logs` (soft delete via `deleted_at`, idempotent `client_id`). A
-  kantong's allocation target is per month in `kantong_budgets`
-  (`allocation`), joined through `budget_months`, exactly like `budget_lines`
-  for categories (`planned` + `rollover`). `GET /api/state?month=YYYY-MM`
-  returns month-scoped transactions, planned lines, kantong allocations and
-  kantong logs.
+- Plan lines and account envelopes are per month: `budget_lines` (per category,
+  `planned`) and `account_budgets` (per account, `allocation`) join through
+  `budget_months`. `GET /api/state?month=YYYY-MM` returns month-scoped
+  transactions, planned lines, and account allocations.
+- Retired tables and columns (`kantongs`, `kantong_logs`, `kantong_budgets`,
+  `item_templates`, `budget_lines.rollover`, `transactions.item_template_id`,
+  `transactions.qty`, `transactions.unit_price`, `budget_months.status`,
+  `v_month_spend`) are dropped by the cleanup block at the end of
+  `server/schema.sql`. They are no longer written or read.
 - `POST /api/ai/receipt` is rate limited per user in memory
   (`AI_RATE_LIMIT_MAX` default 10 per `AI_RATE_LIMIT_WINDOW_MS` default 60000
   ms; 429 `rate_limited`). The OCR service is `OCR_URL` (default

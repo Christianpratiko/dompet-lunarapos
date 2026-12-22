@@ -9,7 +9,7 @@ docker compose up --build -d
 ```
 
 - App: http://localhost:3000
-- API: `/api/health`, `/api/state?month=YYYY-MM`, `/api/transactions`, `/api/categories/:id/planned`, `/api/categories/:id/actual`, `/api/kantongs`, `/api/kantong-logs`, `/api/months/copy`, `/api/households`, `/api/invites/:token`, `/api/ai/receipt`, `/api/ai/text`
+- API: `/api/health`, `/api/state?month=YYYY-MM`, `/api/transactions`, `/api/categories/:id/planned`, `/api/categories/:id/actual`, `/api/accounts`, `/api/months/copy`, `/api/households`, `/api/invites/:token`, `/api/ai/receipt`, `/api/ai/text`
 - DB: Postgres eksternal via `DATABASE_URL` di `.env`
 - Layanan OCR berjalan sebagai container `ocr` di stack compose yang sama.
 
@@ -41,7 +41,7 @@ Aktifkan dengan variabel env di `.env` (lihat `.env.example`):
   429 `rate_limited` dengan header `Retry-After`.
 
 Pos anggaran yang ditawarkan ke AI sama dengan pilihan di form transaksi:
-kategori variabel keluarga dan kantong.
+kategori pengeluaran harian keluarga.
 
 Layanan OCR berjalan sebagai container `ocr` (lihat `docker-compose.yml`,
 `OCR_URL` default `http://ocr:8000`). Endpoint-nya: `POST /ocr`
@@ -85,17 +85,17 @@ flowchart LR
   bootstrap akun default per keluarga di `server/seed.mjs` (tanpa data demo).
 - `ocr/` layanan PaddleOCR (server HTTP stdlib Python, `POST /ocr` dan `GET /health`).
 - `Dockerfile` multi-stage: build PWA lalu jalankan API yang juga menyajikan file statis.
-- Rencana anggaran dan alokasi kantong bersifat per bulan: `budget_lines`
-  (per kategori) dan `kantong_budgets` (per kantong), dihubungkan lewat
+- Rencana anggaran dan alokasi rekening bersifat per bulan: `budget_lines`
+  (per kategori) dan `account_budgets` (per rekening), dihubungkan lewat
   `budget_months`. `POST /api/months/copy` menyalin struktur rencana ke bulan
   lain dengan alokasi 0.
 - Setiap bulan dapat punya data sendiri; `GET /api/state?month=YYYY-MM`
-  mengembalikan transaksi, rencana, alokasi kantong, dan log kantong bulan itu.
+  mengembalikan transaksi, rencana, dan alokasi rekening bulan itu.
 
 
 ## Invarian uang
 
-- Transfer dan tabungan tidak pernah dihitung sebagai pengeluaran (constraint DB + view `v_month_spend`).
+- Transfer dan tabungan tidak pernah dihitung sebagai pengeluaran (constraint DB + `isSpend()` di klien dan filter `kind = 'expense'` di query).
 - Actual selalu agregat transaksi, tidak pernah diketik manual.
 - Hapus = soft delete (`deleted_at`), jadi device lain bisa melihat penghapusan.
 - `client_id` unik per keluarga: retry offline tidak bisa menggandakan uang.

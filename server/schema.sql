@@ -109,21 +109,10 @@ create table if not exists categories (
 );
 alter table categories add column if not exists household_id uuid references households(id) on delete cascade;
 
-create table if not exists item_templates (
-  id uuid primary key default gen_random_uuid(),
-  household_id uuid not null references households(id) on delete cascade,
-  name text not null,
-  category_id uuid references categories(id) on delete set null,
-  default_unit_price numeric(14,2),
-  active bool not null default true
-);
-alter table item_templates add column if not exists household_id uuid references households(id) on delete cascade;
-
 create table if not exists budget_months (
   id uuid primary key default gen_random_uuid(),
   household_id uuid not null references households(id) on delete cascade,
-  month date not null,
-  status text not null default 'open' check (status in ('open','closed'))
+  month date not null
 );
 alter table budget_months add column if not exists household_id uuid references households(id) on delete cascade;
 
@@ -132,7 +121,6 @@ create table if not exists budget_lines (
   budget_month_id uuid not null references budget_months(id) on delete cascade,
   category_id uuid not null references categories(id) on delete cascade,
   planned numeric(14,2) not null default 0,
-  rollover numeric(14,2) not null default 0,
   unique (budget_month_id, category_id)
 );
 
@@ -146,9 +134,6 @@ create table if not exists transactions (
   account_id uuid not null references accounts(id),
   counter_account_id uuid references accounts(id),
   category_id uuid references categories(id),
-  item_template_id uuid references item_templates(id),
-  qty numeric(10,2),
-  unit_price numeric(14,2),
   note text,
   created_by text not null default 'me',
   updated_at timestamptz not null default now(),
@@ -160,15 +145,6 @@ create table if not exists transactions (
   )
 );
 alter table transactions add column if not exists household_id uuid references households(id) on delete cascade;
-
--- Actuals are derived, never typed in.
-create or replace view v_month_spend as
-select date_trunc('month', occurred_on)::date as month,
-       category_id,
-       sum(amount) as actual
-from transactions
-where deleted_at is null and kind = 'expense'
-group by 1,2;
 
 -- Accounts are the monthly envelopes (kantong was retired): a per-month
 -- allocation for each account, like budget_lines for categories.
@@ -193,7 +169,6 @@ begin
 
   if exists (select 1 from accounts where household_id is null)
      or exists (select 1 from categories where household_id is null)
-     or exists (select 1 from item_templates where household_id is null)
      or exists (select 1 from budget_months where household_id is null)
      or exists (select 1 from transactions where household_id is null)
      or exists (select 1 from kantongs where household_id is null) then
@@ -204,7 +179,6 @@ begin
     end if;
     update accounts set household_id = legacy_id where household_id is null;
     update categories set household_id = legacy_id where household_id is null;
-    update item_templates set household_id = legacy_id where household_id is null;
     update budget_months set household_id = legacy_id where household_id is null;
     update transactions set household_id = legacy_id where household_id is null;
     update kantongs set household_id = legacy_id where household_id is null;
@@ -271,7 +245,6 @@ create unique index if not exists household_members_single_user_key on household
 
 alter table accounts alter column household_id set not null;
 alter table categories alter column household_id set not null;
-alter table item_templates alter column household_id set not null;
 alter table budget_months alter column household_id set not null;
 alter table transactions alter column household_id set not null;
 
@@ -339,3 +312,14 @@ end $$;
 drop table if exists kantong_budgets;
 drop table if exists kantong_logs;
 drop table if exists kantongs;
+
+-- Retired features: item templates, plan rollover, month status and the
+-- unused spend view. Everything the app renders is derived from transactions
+-- and the planned/allocation columns in code.
+alter table transactions drop column if exists item_template_id;
+alter table transactions drop column if exists qty;
+alter table transactions drop column if exists unit_price;
+drop table if exists item_templates;
+alter table budget_lines drop column if exists rollover;
+alter table budget_months drop column if exists status;
+drop view if exists v_month_spend;
