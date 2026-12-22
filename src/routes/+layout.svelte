@@ -51,7 +51,7 @@
             <img src="/icons/logo.png" alt="" width="46" height="46" aria-hidden="true" />
           </div>
         </div>
-        <span class="splash-title">Dompet Keluarga</span>
+        <span class="splash-title">Dompet Lunara</span>
         <span class="splash-hint">Menyiapkan anggaran…</span>
         <span class="sr-only">Memuat…</span>
       </div>

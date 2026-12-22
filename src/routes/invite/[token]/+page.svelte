@@ -46,7 +46,7 @@
   });
 </script>
 
-<svelte:head><title>Undangan · Dompet Keluarga - by LunaraPOS</title></svelte:head>
+<svelte:head><title>Undangan · Dompet Lunara - by LunaraPOS</title></svelte:head>
 
 <AuthShell>
   <div class="auth-page">
@@ -99,7 +99,7 @@
 
       <p class="brand-line">
         <img src="/icons/logo.png" alt="" width="28" height="28" aria-hidden="true" />
-        <span>Dompet Keluarga</span>
+        <span>Dompet Lunara</span>
       </p>
     </div>
   </div>

@@ -142,7 +142,7 @@
   }
 </script>
 
-<svelte:head><title>Dompet Keluarga - by LunaraPOS</title></svelte:head>
+<svelte:head><title>Dompet Lunara - by LunaraPOS</title></svelte:head>
 
 <div class="stage">
   <div class="app-shell">

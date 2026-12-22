@@ -20,7 +20,7 @@
         <svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" /></svg>
       </span>
       <div>
-        <p class="install-title">Pasang Dompet Keluarga di layar utama</p>
+        <p class="install-title">Pasang Dompet Lunara di layar utama</p>
         <p class="install-sub">Aplikasi terbuka lebih cepat dan terasa seperti aplikasi biasa.</p>
       </div>
     </div>

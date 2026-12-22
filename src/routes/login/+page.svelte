@@ -77,7 +77,7 @@
   }
 </script>
 
-<svelte:head><title>Masuk · Dompet Keluarga - by LunaraPOS</title></svelte:head>
+<svelte:head><title>Masuk · Dompet Lunara - by LunaraPOS</title></svelte:head>
 
 <AuthShell>
   <main class="login-page">
@@ -86,7 +86,7 @@
         <div class="brand-tile">
           <img src="/icons/logo.png" alt="" width="46" height="46" aria-hidden="true" />
         </div>
-        <h1 class="login-title">Dompet Keluarga</h1>
+        <h1 class="login-title">Dompet Lunara</h1>
         <p class="login-lead">Satu rumah, satu anggaran.</p>
       </div>
 

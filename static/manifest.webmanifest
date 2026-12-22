@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Dompet Keluarga",
-  "short_name": "Dompet",
+  "name": "Dompet Lunara",
+  "short_name": "Dompet Lunara",
   "description": "Budgeting bulanan keluarga: amplop, pengeluaran, dan tabungan.",
   "start_url": "/",
   "scope": "/",
