@@ -1,21 +1,6 @@
 import type { TxKind } from './types';
 
-const fmt = new Intl.NumberFormat('id-ID', {
-  style: 'currency',
-  currency: 'IDR',
-  maximumFractionDigits: 0
-});
-
-const compact = new Intl.NumberFormat('id-ID', { notation: 'compact', maximumFractionDigits: 1 });
 const plain = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
-
-export function formatIDR(n: number): string {
-  return fmt.format(Math.round(n)).replace(/\u00a0/g, ' ');
-}
-
-export function formatCompact(n: number): string {
-  return compact.format(n);
-}
 
 /** Number only, no currency prefix: 1.300.000 */
 export function formatNumber(n: number): string {
@@ -71,11 +56,6 @@ export function todayISO(d = new Date()): string {
 
 export function currentMonth(d = new Date()): string {
   return todayISO(d).slice(0, 7);
-}
-
-export function daysLeftInMonth(d = new Date()): number {
-  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-  return Math.max(1, last - d.getDate() + 1);
 }
 
 export function shiftMonth(month: string, delta: number): string {

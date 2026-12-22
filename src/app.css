@@ -271,12 +271,6 @@ button { cursor: pointer; }
   text-transform: uppercase;
   color: color-mix(in srgb, var(--bg) 62%, transparent);
 }
-.showcase-greeting {
-  margin: 0;
-  font-size: var(--fs-meta);
-  font-weight: 500;
-  color: var(--link-dark);
-}
 .showcase-title {
   margin: 0;
   font-family: var(--font-display);
@@ -300,11 +294,6 @@ button { cursor: pointer; }
   border-radius: var(--radius-lg);
 }
 
-.card-warm {
-  background: var(--surface-warm);
-  border-radius: var(--radius-lg);
-}
-
 .btn {
   display: inline-flex;
   align-items: center;
@@ -324,7 +313,6 @@ button { cursor: pointer; }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn-primary { background: var(--accent); color: var(--accent-on); }
 .btn-primary:hover:not(:disabled) { background: var(--accent-hover); text-decoration: none; }
-.btn-dark { background: var(--fg); color: #fff; }
 .btn-pill { border-radius: var(--radius-pill); }
 .btn-ghost { background: transparent; border-color: var(--border); color: var(--fg); }
 .btn-ghost:hover:not(:disabled) { background: var(--surface-warm); text-decoration: none; }
@@ -363,27 +351,6 @@ button { cursor: pointer; }
   line-height: 1.4;
   color: var(--danger);
 }
-
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 0 14px;
-  border-radius: var(--radius-pill);
-  border: 1px solid var(--border);
-  background: transparent;
-  font-size: 0.875rem;
-  white-space: nowrap;
-  transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);
-}
-.chip:hover:not(:disabled) { background: var(--surface-warm); }
-.chip[aria-pressed="true"], .chip.active {
-  background: var(--fg);
-  color: #fff;
-  border-color: var(--fg);
-}
-.chip[aria-pressed="true"]:hover, .chip.active:hover { background: var(--fg); }
 
 .bar {
   height: 8px;
