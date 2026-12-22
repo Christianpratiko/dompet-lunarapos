@@ -1,0 +1,76 @@
+  /* ---- accounts ---- */
+  .empty-card {
+    background: var(--bg);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.8125rem;
+    color: var(--meta);
+    box-shadow: var(--elev-card);
+  }
+  .acct-carousel {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding: 2px;
+    margin: -2px;
+    scrollbar-width: none;
+  }
+  .acct-carousel::-webkit-scrollbar { display: none; }
+  .acct-card {
+    min-width: 285px;
+    scroll-snap-align: start;
+    background: var(--bg);
+    border-radius: var(--radius-lg);
+    padding: 20px;
+    border: 1px solid color-mix(in srgb, var(--fg) 6%, transparent);
+    box-shadow: var(--elev-card);
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .acct-card:not(.active) { opacity: 0.85; }
+  .acct-card.active { border: 2px solid var(--accent); padding: 19px; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 10%, transparent), var(--elev-card); }
+  .acct-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .acct-name { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .acct-default {
+    flex: none;
+    font-size: 0.625rem;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: var(--radius-pill);
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+  .acct-main { display: block; margin-top: 12px; }
+  .acct-amount { display: block; margin-top: 2px; font-size: 1.5625rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; }
+  .acct-card .mini-bar { margin-top: 12px; }
+  .acct-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding-top: 12px;
+    margin-top: 16px;
+    border-top: 1px solid var(--border-soft);
+  }
+  .acct-stats > span { display: flex; flex-direction: column; }
+  .acct-stats .separated { border-left: 1px solid var(--border-soft); padding-left: 12px; }
+  .acct-stats .row-amount { font-size: 0.75rem; }
+  .acct-toolbar { display: flex; justify-content: flex-end; gap: 8px; padding: 0 4px; }
+  .acct-toolbar .soft-link-btn:disabled { opacity: 0.5; cursor: default; }
+
+  .log-meta { display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: 0.6875rem; color: var(--meta); }
+
+  .account-total {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 0 4px;
+  }
+  .account-total-amount { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }

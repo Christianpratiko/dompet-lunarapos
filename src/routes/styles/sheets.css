@@ -29,10 +29,8 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: sheet-up var(--motion-base) var(--ease);
   }
   .sheet.tall { max-height: 92%; }
-  @keyframes sheet-up { from { transform: translateY(100%); opacity: 0.8; } to { transform: translateY(0); opacity: 1; } }
   .sheet-head {
     background: var(--bg);
     padding: 12px 20px 14px;
@@ -60,7 +58,6 @@
     justify-content: center;
     flex: none;
   }
-  .close-round:hover { color: var(--fg); }
   .sheet-body {
     padding: 16px;
     overflow-y: auto;
@@ -116,10 +113,11 @@
     color: var(--meta);
     font-size: 0.75rem;
     font-weight: 500;
-    transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
   }
   .source-pill input:checked + span { background: var(--fg); color: #fff; font-weight: 600; }
   .source-pill input:focus-visible + span { box-shadow: var(--focus-ring); }
+  .source-pill input:disabled + span { opacity: 0.5; }
+  .segmented.two { grid-template-columns: repeat(2, 1fr); }
 
   .form-card { padding: 0; }
   .form-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -154,7 +152,6 @@
     border: 1.5px dashed var(--border);
     background: var(--bg);
     overflow: hidden;
-    transition: border-color var(--motion-fast) var(--ease), background var(--motion-fast) var(--ease);
   }
   .scan-drop.dragover { border-color: var(--accent); background: var(--accent-soft); }
   .scan-drop.busy { border-style: solid; }
@@ -226,13 +223,9 @@
     font-size: 0.75rem;
     font-weight: 600;
     cursor: pointer;
-    transition: background var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);
   }
   .scan-overlay-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-  .scan-overlay-btn:hover:not(:disabled) { background: var(--accent-hover); }
-  .scan-overlay-btn:active:not(:disabled) { transform: scale(0.98); }
   .scan-overlay-btn.ghost { background: color-mix(in srgb, var(--bg) 18%, transparent); color: inherit; border: 1px solid color-mix(in srgb, var(--bg) 45%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-  .scan-overlay-btn.ghost:hover:not(:disabled) { background: color-mix(in srgb, var(--bg) 28%, transparent); }
   .scan-overlay-btn:disabled { opacity: 0.5; cursor: default; }
   .scan-hit {
     position: absolute;
@@ -338,7 +331,7 @@
   }
   .month-cell.selected { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
 
-  .action-sheet { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; animation: sheet-up var(--motion-base) var(--ease); }
+  .action-sheet { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; }
   .action-card {
     background: color-mix(in srgb, var(--bg) 95%, transparent);
     backdrop-filter: blur(20px);
@@ -352,7 +345,6 @@
   .action-msg { font-size: 0.75rem; color: var(--meta); margin-top: 4px; line-height: 1.4; }
   .action-error { font-size: 0.75rem; color: var(--danger); margin-top: 8px; line-height: 1.4; }
   .action-delete { width: 100%; border: 0; background: transparent; padding: 14px; font-size: 1rem; font-weight: 600; color: var(--danger); }
-  .action-delete:hover { background: color-mix(in srgb, var(--danger) 5%, transparent); }
   .action-delete:disabled, .action-cancel:disabled { opacity: 0.5; cursor: default; }
   .action-cancel {
     width: 100%;

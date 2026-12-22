@@ -6,11 +6,12 @@
   import { categoryActual } from '$lib/budget';
   import { formatNumber, parseAmount } from '$lib/money';
   import { amountInput } from '$lib/amountInput';
-  import type { Category } from '$lib/types';
+  import { defaultAccountOf, type Category } from '$lib/types';
 
   let { category, onClose }: { category: Category; onClose: () => void } = $props();
 
   let fixedInput = $state(untrack(() => String(categoryActual(budget.state, category.id))));
+  let accountId = $state(untrack(() => defaultAccountOf(budget.state.accounts, budget.state.defaultAccountId)?.id ?? ''));
   let saving = $state(false);
   let error = $state('');
 
@@ -20,7 +21,7 @@
     saving = true;
     error = '';
     try {
-      await setFixedActual(category.id, parseAmount(fixedInput));
+      await setFixedActual(category.id, parseAmount(fixedInput), accountId || undefined);
       onClose();
       showToast(`${category.name} diperbarui`);
     } catch (err) {
@@ -49,6 +50,14 @@
       <div class="form-row">
         <label for="fixed-input">Terbayar (Rp)</label>
         <input id="fixed-input" class="amount-field bold" type="text" inputmode="numeric" required placeholder="0" use:amountInput={{ value: fixedInput, oninput: (v) => (fixedInput = v) }} />
+      </div>
+      <div class="form-row">
+        <label for="fixed-account">Dari Rekening</label>
+        <select id="fixed-account" bind:value={accountId}>
+          {#each budget.state.accounts as a (a.id)}
+            <option value={a.id}>{a.name}</option>
+          {/each}
+        </select>
       </div>
     </div>
     <div class="quick-grid">

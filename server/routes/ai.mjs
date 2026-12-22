@@ -69,35 +69,13 @@ function messageText(payload) {
 }
 
 async function buildOptions(pool, householdId) {
-  const [catsRes, kantongsRes] = await Promise.all([
-    pool.query(
-      `select id, name from categories
-       where household_id = $1 and archived = false and group_kind = 'variable'
-       order by sort_order, name`,
-      [householdId]
-    ),
-    pool.query(
-      `select id as kantong_id, name as kantong_name
-       from kantongs
-       where household_id = $1 and archived = false
-       order by sort_order, created_at`,
-      [householdId]
-    )
-  ]);
-
-  const options = [];
-  for (const c of catsRes.rows) {
-    options.push({ value: `var:${c.id}`, name: c.name, label: `Pengeluaran Harian: ${c.name}` });
-  }
-
-  for (const k of kantongsRes.rows) {
-    options.push({
-      value: `kglobal:${k.kantong_id}`,
-      name: k.kantong_name,
-      label: `Pengeluaran ${k.kantong_name}`
-    });
-  }
-  return options;
+  const { rows } = await pool.query(
+    `select id, name from categories
+     where household_id = $1 and archived = false and group_kind = 'variable'
+     order by sort_order, name`,
+    [householdId]
+  );
+  return rows.map((c) => ({ value: `var:${c.id}`, name: c.name, label: `Pengeluaran Harian: ${c.name}` }));
 }
 
 async function ocrReceipt(image) {

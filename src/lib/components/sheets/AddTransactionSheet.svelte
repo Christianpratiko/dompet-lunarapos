@@ -2,43 +2,36 @@
   import { untrack } from 'svelte';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
   import { api } from '$lib/api';
-  import { budget, recordTransaction, addKantongLog } from '$lib/stores/budget.svelte';
+  import { budget, recordTransaction } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { byGroup } from '$lib/budget';
-  import { formatNumber, parseAmount, todayISO } from '$lib/money';
+  import { formatNumber, parseAmount, todayISO, currentMonth } from '$lib/money';
   import { fileToImageDataUrl } from '$lib/image';
   import { amountInput } from '$lib/amountInput';
-  import type { ReceiptSuggestion } from '$lib/types';
+  import { defaultAccountOf, type ReceiptSuggestion } from '$lib/types';
 
-  let {
-    prefillCategory = '',
-    prefillSource = 'utama',
-    onClose
-  }: { prefillCategory?: string; prefillSource?: string; onClose: () => void } = $props();
+  let { prefillCategory = '', onClose }: { prefillCategory?: string; onClose: () => void } = $props();
 
   const variableExpenses = $derived(byGroup(budget.state.categories, 'variable'));
-  const sources = $derived([
-    { id: 'utama', name: 'Utama' },
-    ...budget.state.kantongs.map((k) => ({ id: k.id, name: k.name }))
-  ]);
-  const validCategories = $derived.by(() => {
-    const values = new Set<string>();
-    for (const c of variableExpenses) values.add(`var:${c.id}`);
-    for (const k of budget.state.kantongs) values.add(`kglobal:${k.id}`);
-    return values;
-  });
+  const sources = $derived(budget.state.accounts);
+  const defaultSource = $derived(defaultAccountOf(budget.state.accounts, budget.state.defaultAccountId));
+  const validCategories = $derived(new Set(variableExpenses.map((c) => `var:${c.id}`)));
 
   function defaultCategoryValue(): string {
-    if (variableExpenses.length) return `var:${variableExpenses[0].id}`;
-    const k = budget.state.kantongs[0];
-    return k ? `kglobal:${k.id}` : '';
+    return variableExpenses.length ? `var:${variableExpenses[0].id}` : '';
+  }
+
+  /** The sheet belongs to the loaded month: never book a entry into another one by default. */
+  function defaultDate(): string {
+    const month = budget.state.month;
+    return month === currentMonth() ? todayISO() : `${month}-01`;
   }
 
   let addAmount = $state('');
-  let addSource = $state(untrack(() => prefillSource));
+  let addSource = $state(untrack(() => defaultAccountOf(budget.state.accounts, budget.state.defaultAccountId)?.id ?? ''));
   let addCategory = $state(untrack(() => prefillCategory || defaultCategoryValue()));
   let addNote = $state('');
-  let addDate = $state(todayISO());
+  let addDate = $state(untrack(defaultDate));
   let addError = $state('');
   let saving = $state(false);
   let scanning = $state(false);
@@ -134,18 +127,15 @@
     }
     const parts = addCategory.split(':');
     const note = addNote.trim();
-    const occurredOn = addDate || todayISO();
+    const occurredOn = addDate || defaultDate();
+    if (!addSource) {
+      addError = 'Pilih sumber dana (rekening).';
+      return;
+    }
     saving = true;
     addError = '';
     try {
-      if (parts[0] === 'var') {
-        await recordTransaction({ categoryId: parts[1], amount, note, occurredOn });
-        if (addSource !== 'utama') {
-          await addKantongLog({ kantongId: addSource, amount, description: note, occurredOn });
-        }
-      } else if (parts[0] === 'kglobal') {
-        await addKantongLog({ kantongId: parts[1], amount, description: note, occurredOn });
-      }
+      await recordTransaction({ categoryId: parts[1], accountId: addSource, amount, note, occurredOn });
       onClose();
       showToast(`Tersimpan: Rp ${formatNumber(amount)}`);
     } catch (err) {
@@ -166,7 +156,7 @@
     </div>
   </div>
   <form id="tx-form" class="sheet-body form-stack" onsubmit={submitAdd} aria-busy={saving || scanning}>
-    <section class="ai-scan" aria-label="Scan struk AI" aria-busy={scanning}>
+    <section class="ai-scan" aria-label="Scan struk" aria-busy={scanning}>
       <div
         class="scan-drop"
         class:dragover={dragOver}
@@ -205,7 +195,7 @@
             <span class="scan-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V8a1 1 0 011-1z" /><circle cx="12" cy="13" r="3.5" /></svg>
             </span>
-            <span class="scan-overlay-text strong">Scan Struk AI</span>
+            <span class="scan-overlay-text strong">Scan Struk <span class="scan-badge">AI</span></span>
             <span class="scan-overlay-text">Ketuk atau tarik gambar struk ke sini</span>
           {/if}
         </div>
@@ -233,13 +223,15 @@
     </div>
 
     <div>
-      <span class="field-label">Sumber Dana</span>
-      <div class="source-pills" role="radiogroup" aria-label="Sumber dana">
+      <span class="field-label" id="tx-source-label">Sumber Dana</span>
+      <div class="source-pills" role="radiogroup" aria-labelledby="tx-source-label">
         {#each sources as src (src.id)}
           <label class="source-pill">
             <input type="radio" name="source" value={src.id} bind:group={addSource} />
-            <span>{src.name}</span>
+            <span>{src.name}{src.id === defaultSource?.id ? ' · Default' : ''}</span>
           </label>
+        {:else}
+          <span class="muted-small">Belum ada rekening.</span>
         {/each}
       </div>
     </div>
@@ -255,12 +247,7 @@
               {/each}
             </optgroup>
           {/if}
-          {#each budget.state.kantongs as k (k.id)}
-            <optgroup label={k.name}>
-              <option value={`kglobal:${k.id}`}>Pengeluaran {k.name}</option>
-            </optgroup>
-          {/each}
-          {#if variableExpenses.length === 0 && budget.state.kantongs.length === 0}
+          {#if variableExpenses.length === 0}
             <option value="">Buat kategori di Rencana dulu</option>
           {/if}
         </select>

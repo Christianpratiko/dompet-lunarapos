@@ -15,27 +15,26 @@
   import ConfirmSheet from '$lib/components/ConfirmSheet.svelte';
   import SheetPending from '$lib/components/SheetPending.svelte';
   import HomeView from '$lib/components/views/HomeView.svelte';
-  import KantongView from '$lib/components/views/KantongView.svelte';
+  import AccountsView from '$lib/components/views/AccountsView.svelte';
   import PlanView from '$lib/components/views/PlanView.svelte';
   import OnboardingView from '$lib/components/views/OnboardingView.svelte';
   import type { Category, CategoryGroup } from '$lib/types';
 
-  type Tab = 'home' | 'kantong' | 'plan';
+  type Tab = 'home' | 'accounts' | 'plan';
 
   let tab = $state<Tab>('home');
-  let activeKantongId = $state<string | null>(null);
+  let activeAccountId = $state<string | null>(null);
   let scrollEl = $state<HTMLElement>();
 
   let monthOpen = $state(false);
   let detailCatId = $state<string | null>(null);
   let addOpen = $state(false);
   let addPrefillCategory = $state('');
-  let addPrefillSource = $state('utama');
   let fixedId = $state('');
   let planOpen = $state(false);
   let planType = $state<CategoryGroup>('variable');
-  let kantongOpen = $state(false);
-  let kantongEditId = $state<string | null>(null);
+  let accountOpen = $state(false);
+  let accountEditId = $state<string | null>(null);
   let familyOpen = $state(false);
   let installOpen = $state(false);
   let installBusy = $state(false);
@@ -49,9 +48,9 @@
 
   const activeDetail = $derived(data.categories.find((c) => c.id === detailCatId) ?? null);
   const showInstall = $derived(canInstall());
-  const editKantong = $derived(data.kantongs.find((k) => k.id === kantongEditId) ?? null);
+  const editAccount = $derived(data.accounts.find((a) => a.id === accountEditId) ?? null);
   const fixedCat = $derived(data.categories.find((c) => c.id === fixedId) ?? null);
-  const viewTitle = $derived(tab === 'home' ? 'Ringkasan' : tab === 'kantong' ? 'Rekening' : 'Rencana');
+  const viewTitle = $derived(tab === 'home' ? 'Ringkasan' : tab === 'accounts' ? 'Rekening' : 'Rencana');
   const monthText = $derived(monthLabel(data.month));
 
   onMount(() => {
@@ -72,9 +71,8 @@
     if (await load(month)) showToast(monthLabel(month));
   }
 
-  function openAdd(prefillCategory?: string, prefillSource?: string) {
+  function openAdd(prefillCategory?: string) {
     addPrefillCategory = prefillCategory ?? '';
-    addPrefillSource = prefillSource ?? 'utama';
     addOpen = true;
   }
 
@@ -108,13 +106,13 @@
 
   function handleHouseholdChanged() {
     tab = 'home';
-    activeKantongId = null;
+    activeAccountId = null;
     detailCatId = null;
     addOpen = false;
     fixedId = '';
     planOpen = false;
-    kantongOpen = false;
-    kantongEditId = null;
+    accountOpen = false;
+    accountEditId = null;
     monthOpen = false;
   }
 
@@ -212,12 +210,12 @@
             onFixed={openFixed}
             onDetail={(id) => (detailCatId = id)}
           />
-        {:else if tab === 'kantong'}
-          <KantongView
+        {:else if tab === 'accounts'}
+          <AccountsView
             {data}
-            bind:activeId={activeKantongId}
-            onOpenKantong={() => (kantongOpen = true)}
-            onEditKantong={(id) => (kantongEditId = id)}
+            bind:activeId={activeAccountId}
+            onOpenAccount={() => (accountOpen = true)}
+            onEditAccount={(id) => (accountEditId = id)}
           />
         {:else}
           <PlanView
@@ -249,12 +247,12 @@
       {/await}
     {/if}
     {#if addOpen}
-      {#await import('$lib/components/sheets/AddTransactionSheet.svelte') then { default: AddTransactionSheet }}
-        <AddTransactionSheet
-          prefillCategory={addPrefillCategory}
-          prefillSource={addPrefillSource}
-          onClose={() => (addOpen = false)}
-        />
+      {#await import('$lib/components/sheets/AddTransactionSheet.svelte')}
+        <SheetPending label="Transaksi Baru" onclose={() => (addOpen = false)} />
+      {:then { default: AddTransactionSheet }}
+          <AddTransactionSheet prefillCategory={addPrefillCategory} onClose={() => (addOpen = false)} />
+      {:catch}
+        <SheetPending label="Transaksi Baru" failed onclose={() => (addOpen = false)} />
       {/await}
     {/if}
     {#if planOpen}
@@ -266,29 +264,29 @@
         <SheetPending label="Pos Anggaran" failed onclose={() => (planOpen = false)} />
       {/await}
     {/if}
-    {#if kantongOpen}
-      {#await import('$lib/components/sheets/KantongSheet.svelte')}
-        <SheetPending label="Kantong Baru" onclose={() => (kantongOpen = false)} />
-      {:then { default: KantongSheet }}
-          <KantongSheet
-            onClose={() => (kantongOpen = false)}
-            onCreated={(k) => (activeKantongId = k.id)}
+    {#if accountOpen}
+      {#await import('$lib/components/sheets/AccountSheet.svelte')}
+        <SheetPending label="Rekening Baru" onclose={() => (accountOpen = false)} />
+      {:then { default: AccountSheet }}
+          <AccountSheet
+            onClose={() => (accountOpen = false)}
+            onCreated={(a) => (activeAccountId = a.id)}
           />
       {:catch}
-        <SheetPending label="Kantong Baru" failed onclose={() => (kantongOpen = false)} />
+        <SheetPending label="Rekening Baru" failed onclose={() => (accountOpen = false)} />
       {/await}
     {/if}
-    {#if editKantong}
-      {#await import('$lib/components/sheets/KantongEditSheet.svelte')}
-        <SheetPending label="Ubah Kantong" onclose={() => (kantongEditId = null)} />
-      {:then { default: KantongEditSheet }}
-          <KantongEditSheet
-            kantong={editKantong}
-            onClose={() => (kantongEditId = null)}
-            onDeleted={() => (activeKantongId = null)}
+    {#if editAccount}
+      {#await import('$lib/components/sheets/AccountEditSheet.svelte')}
+        <SheetPending label="Ubah Rekening" onclose={() => (accountEditId = null)} />
+      {:then { default: AccountEditSheet }}
+          <AccountEditSheet
+            account={editAccount}
+            onClose={() => (accountEditId = null)}
+            onDeleted={() => (activeAccountId = null)}
           />
       {:catch}
-        <SheetPending label="Ubah Kantong" failed onclose={() => (kantongEditId = null)} />
+        <SheetPending label="Ubah Rekening" failed onclose={() => (accountEditId = null)} />
       {/await}
     {/if}
     {#if fixedCat}

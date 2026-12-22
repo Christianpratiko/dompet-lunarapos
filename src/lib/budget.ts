@@ -1,4 +1,4 @@
-import type { BudgetState, Category, Kantong, Transaction } from './types';
+import type { Account, BudgetState, Category, Transaction } from './types';
 import { isSpend } from './types';
 
 export interface PlanSummary {
@@ -16,9 +16,9 @@ export interface PlanSummary {
   variableBarPct: number;
 }
 
-export type BudgetStatus = 'empty' | 'safe' | 'tight' | 'over';
+type BudgetStatus = 'empty' | 'safe' | 'tight' | 'over';
 
-export interface BudgetStatusInfo {
+interface BudgetStatusInfo {
   status: BudgetStatus;
   /** Short label shown next to the figure; the text is the source of truth, color only reinforces it. */
   label: string;
@@ -37,7 +37,7 @@ export function byGroup(categories: Category[], group: Category['group']): Categ
 }
 
 /** Spend transactions for one category in the loaded month (transactions are already month-scoped). */
-export function categoryTransactions(state: BudgetState, categoryId: string): Transaction[] {
+function categoryTransactions(state: BudgetState, categoryId: string): Transaction[] {
   return state.transactions.filter((t) => isSpend(t) && t.categoryId === categoryId);
 }
 
@@ -46,7 +46,7 @@ export function categoryActual(state: BudgetState, categoryId: string): number {
   return categoryTransactions(state, categoryId).reduce((s, t) => s + t.amount, 0);
 }
 
-export interface CategoryProgress {
+interface CategoryProgress {
   transactions: Transaction[];
   actual: number;
   variance: number;
@@ -100,14 +100,27 @@ export function summarizePlan(state: BudgetState): PlanSummary {
   };
 }
 
-export interface KantongStats {
+interface AccountStats {
   planned: number;
   actual: number;
   remaining: number;
 }
 
-export function kantongStats(kantong: Kantong): KantongStats {
-  const planned = kantong.budget;
-  const actual = kantong.logs.reduce((s, l) => s + l.amount, 0);
+/** One account's monthly envelope: allocation vs money spent from it this month. */
+export function accountStats(state: BudgetState, account: Account): AccountStats {
+  const planned = account.allocation;
+  const actual = state.transactions
+    .filter((t) => t.accountId === account.id && !t.deletedAt && t.kind === 'expense')
+    .reduce((s, t) => s + t.amount, 0);
   return { planned, actual, remaining: planned - actual };
+}
+
+/** Total money across every active account, the balance the household really holds. */
+export function totalAccountBalance(accounts: Account[]): number {
+  return accounts.reduce((s, a) => s + a.balance, 0);
+}
+
+/** Month transactions of one account, newest first. */
+export function accountTransactions(state: BudgetState, accountId: string): Transaction[] {
+  return state.transactions.filter((t) => t.accountId === accountId && !t.deletedAt);
 }

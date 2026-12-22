@@ -63,8 +63,6 @@
   --radius-pill: 980px;
 
   /* motion & focus */
-  --motion-fast: 150ms;
-  --motion-base: 220ms;
   --ease: cubic-bezier(0.28, 0, 0.22, 1);
   --focus-ring: 0 0 0 4px color-mix(in oklab, var(--accent), transparent 65%);
 
@@ -86,7 +84,7 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  scroll-behavior: smooth;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -305,16 +303,12 @@ button { cursor: pointer; }
   font-weight: 600;
   font-size: 0.9375rem;
   letter-spacing: -0.01em;
-  transition: background var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);
   text-decoration: none;
 }
-.btn:active { transform: scale(0.98); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn-primary { background: var(--accent); color: var(--accent-on); }
-.btn-primary:hover:not(:disabled) { background: var(--accent-hover); text-decoration: none; }
 .btn-pill { border-radius: var(--radius-pill); }
 .btn-ghost { background: transparent; border-color: var(--border); color: var(--fg); }
-.btn-ghost:hover:not(:disabled) { background: var(--surface-warm); text-decoration: none; }
 
 .field {
   width: 100%;
@@ -323,7 +317,6 @@ button { cursor: pointer; }
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg);
-  transition: border-color var(--motion-fast) var(--ease), box-shadow var(--motion-fast) var(--ease);
 }
 .field::placeholder { color: var(--meta); }
 .field:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
@@ -361,7 +354,6 @@ button { cursor: pointer; }
   display: block;
   height: 100%;
   border-radius: inherit;
-  transition: width var(--motion-base) var(--ease);
 }
 .bar.ok > span { background: var(--success); }
 .bar.warn > span { background: var(--warning); }

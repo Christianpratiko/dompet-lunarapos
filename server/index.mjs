@@ -5,7 +5,7 @@ import { pool, waitForDb } from './db.mjs';
 import { authRouter, authCallbackRouter } from './routes/auth.mjs';
 import { stateRouter } from './routes/state.mjs';
 import { planRouter } from './routes/plan.mjs';
-import { kantongsRouter } from './routes/kantongs.mjs';
+import { accountsRouter } from './routes/accounts.mjs';
 import { aiRouter } from './routes/ai.mjs';
 import { householdsRouter } from './households.mjs';
 import { ensureHouseholdAccounts } from './seed.mjs';
@@ -22,7 +22,7 @@ app.use('/api/auth', authRouter(pool));
 app.use('/auth', authCallbackRouter(pool));
 app.use('/api', stateRouter(pool));
 app.use('/api', planRouter(pool));
-app.use('/api', kantongsRouter(pool));
+app.use('/api', accountsRouter(pool));
 app.use('/api', householdsRouter(pool));
 
 // Hashed build assets: cache hard; a missing asset is a real 404, never the SPA shell.

@@ -36,11 +36,9 @@
     color: var(--meta);
     font-size: 0.625rem;
     font-weight: 500;
-    transition: color var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);
   }
   .tabbar button.active { color: var(--accent); font-weight: 600; }
   .tabbar svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .tabbar button:active, .fab:active { transform: scale(0.98); }
   .fab {
     width: 54px;
     height: 54px;
@@ -53,8 +51,6 @@
     justify-content: center;
     flex: none;
     box-shadow: var(--elev-float);
-    transition: background var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);
   }
-  .fab:hover { background: var(--accent-hover); }
   .fab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
 

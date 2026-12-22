@@ -21,7 +21,7 @@ export async function waitForDb(retries = 30) {
 
 export const money = (v) => Number(v);
 
-export const isoDate = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v));
+const isoDate = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v));
 
 export const toTx = (r) => ({
   id: r.id,
@@ -41,17 +41,8 @@ export const toTx = (r) => ({
   deletedAt: r.deleted_at
 });
 
-export const toKantongLog = (r) => ({
-  id: r.id,
-  clientId: r.client_id,
-  kantongId: r.kantong_id,
-  occurredOn: isoDate(r.occurred_on),
-  amount: money(r.amount),
-  description: r.description
-});
-
 /**
- * Insert-on-conflict helpers shared by the plan, kantong and copy-month routes.
+ * Insert-on-conflict helpers shared by the plan, account and copy-month routes.
  * They accept a pool or a checked-out client so callers can group them in one transaction.
  */
 export async function ensureBudgetMonth(db, householdId, month) {
@@ -68,15 +59,6 @@ export async function upsertBudgetLine(db, budgetMonthId, categoryId, planned) {
     `insert into budget_lines (budget_month_id, category_id, planned) values ($1,$2,$3)
      on conflict (budget_month_id, category_id) do update set planned = excluded.planned`,
     [budgetMonthId, categoryId, planned]
-  );
-}
-
-export async function upsertKantongBudget(db, householdId, kantongId, budgetMonthId, allocation) {
-  await db.query(
-    `insert into kantong_budgets (household_id, kantong_id, budget_month_id, allocation)
-     values ($1, $2, $3, $4)
-     on conflict (kantong_id, budget_month_id) do update set allocation = excluded.allocation`,
-    [householdId, kantongId, budgetMonthId, allocation]
   );
 }
 

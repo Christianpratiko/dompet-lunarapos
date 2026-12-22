@@ -5,20 +5,19 @@ import type {
   HouseholdRef,
   HouseholdWithMembers,
   InviteInfo,
-  Kantong,
-  KantongLog,
   ReceiptSuggestion,
   Transaction
 } from './types';
 import { trackRequest } from './stores/network.svelte';
 
-export interface StateResponse {
+interface StateResponse {
   month: string;
   household: HouseholdRef | null;
+  /** The signed-in user's preferred account for new transactions, if any. */
+  defaultAccountId: string | null;
   accounts: Account[];
   categories: Category[];
   transactions: Transaction[];
-  kantongs: Kantong[];
 }
 
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
@@ -81,33 +80,36 @@ export const api = {
     req<Category>('/api/categories', { method: 'POST', body: JSON.stringify(body) }),
   renameCategory: (id: string, name: string) =>
     req<{ ok: boolean }>(`/api/categories/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
-  deleteCategory: (id: string) => req<void>(`/api/categories/${id}`, { method: 'DELETE' }),
+  deleteCategory: (id: string, month: string) =>
+    req<void>(`/api/categories/${id}?month=${month}`, { method: 'DELETE' }),
   setPlanned: (categoryId: string, planned: number, month: string) =>
     req<{ ok: boolean; planned: number }>(`/api/categories/${categoryId}/planned`, {
       method: 'PATCH',
       body: JSON.stringify({ planned, month })
     }),
-  setFixedActual: (categoryId: string, actual: number, month: string) =>
+  setFixedActual: (categoryId: string, actual: number, month: string, accountId?: string) =>
     req<{ ok: boolean; actual: number }>(`/api/categories/${categoryId}/actual`, {
       method: 'PATCH',
-      body: JSON.stringify({ actual, month })
+      body: JSON.stringify({ actual, month, accountId })
     }),
   copyMonth: (from: string, to: string) =>
     req<{ ok: boolean }>('/api/months/copy', { method: 'POST', body: JSON.stringify({ from, to }) }),
 
-  createKantong: (body: { name: string; budget: number; color?: string; month: string }) =>
-    req<Kantong>('/api/kantongs', { method: 'POST', body: JSON.stringify(body) }),
-  updateKantong: (id: string, body: { name?: string; budget?: number; month?: string }) =>
-    req<{ ok: boolean }>(`/api/kantongs/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
-  deleteKantong: (id: string) => req<void>(`/api/kantongs/${id}`, { method: 'DELETE' }),
-  createKantongLog: (body: {
-    clientId: string;
-    kantongId: string;
-    occurredOn: string;
-    amount: number;
-    description: string;
-  }) => req<KantongLog>('/api/kantong-logs', { method: 'POST', body: JSON.stringify(body) }),
-  deleteKantongLog: (id: string) => req<void>(`/api/kantong-logs/${id}`, { method: 'DELETE' }),
+  createAccount: (body: {
+    name: string;
+    kind: Account['kind'];
+    openingBalance?: number;
+    allocation?: number;
+    month: string;
+  }) => req<Account>('/api/accounts', { method: 'POST', body: JSON.stringify(body) }),
+  updateAccount: (id: string, body: { name?: string; kind?: Account['kind']; allocation?: number; month?: string }) =>
+    req<{ ok: boolean }>(`/api/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  deleteAccount: (id: string) => req<void>(`/api/accounts/${id}`, { method: 'DELETE' }),
+  setDefaultAccount: (accountId: string | null) =>
+    req<{ ok: boolean; accountId: string | null }>('/api/accounts/default', {
+      method: 'PATCH',
+      body: JSON.stringify({ accountId })
+    }),
 
   households: () => req<{ activeId: string | null; households: HouseholdWithMembers[] }>('/api/households'),
   createHousehold: (name: string) =>

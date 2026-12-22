@@ -12,8 +12,7 @@ export function planRouter(pool) {
     try {
       const b = req.body ?? {};
       const householdId = req.household.id;
-      const kinds = ['expense', 'income', 'transfer', 'saving'];
-      if (!kinds.includes(b.kind)) return res.status(400).json({ error: 'invalid kind' });
+      if (b.kind !== 'expense') return res.status(400).json({ error: 'invalid kind' });
       if (!(b.amount > 0)) return res.status(400).json({ error: 'amount must be positive' });
       if (!b.clientId || !b.occurredOn || !b.accountId) return res.status(400).json({ error: 'clientId, occurredOn, accountId required' });
 
@@ -22,13 +21,6 @@ export function planRouter(pool) {
         [b.accountId, householdId]
       );
       if (!accRows[0]) return res.status(400).json({ error: 'invalid account' });
-      if (b.counterAccountId) {
-        const { rows } = await pool.query(
-          'select id from accounts where id = $1 and household_id = $2 and archived = false',
-          [b.counterAccountId, householdId]
-        );
-        if (!rows[0]) return res.status(400).json({ error: 'invalid counter account' });
-      }
       if (b.categoryId) {
         const { rows } = await pool.query('select id from categories where id = $1 and household_id = $2', [
           b.categoryId,
@@ -36,30 +28,16 @@ export function planRouter(pool) {
         ]);
         if (!rows[0]) return res.status(400).json({ error: 'invalid category' });
       }
-      if (b.itemTemplateId) {
-        const { rows } = await pool.query('select id from item_templates where id = $1 and household_id = $2', [
-          b.itemTemplateId,
-          householdId
-        ]);
-        if (!rows[0]) return res.status(400).json({ error: 'invalid item template' });
-      }
-
       const { rows } = await pool.query(
         `insert into transactions
-          (household_id, client_id, kind, occurred_on, amount, account_id, counter_account_id,
-           category_id, item_template_id, qty, unit_price, note, created_by)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+          (household_id, client_id, kind, occurred_on, amount, account_id, category_id, note)
+         values ($1,$2,'expense',$3,$4,$5,$6,$7)
          on conflict (household_id, client_id) do update set updated_at = now()
          returning *`,
-        [
-          householdId, b.clientId, b.kind, b.occurredOn, b.amount, b.accountId, b.counterAccountId ?? null,
-          b.categoryId ?? null, b.itemTemplateId ?? null, b.qty ?? null, b.unitPrice ?? null,
-          b.note ?? null, b.createdBy ?? 'me'
-        ]
+        [householdId, b.clientId, b.occurredOn, b.amount, b.accountId, b.categoryId ?? null, b.note ?? null]
       );
       res.status(201).json(toTx(rows[0]));
     } catch (e) {
-      if (e.code === '23514') return res.status(400).json({ error: 'constraint: transfers/savings cannot carry a category' });
       next(e);
     }
   });
@@ -107,15 +85,26 @@ export function planRouter(pool) {
       }
       const planned = Math.max(0, Number(req.body?.planned ?? 0) || 0);
       const month = monthStart(req.body?.month);
-      const { rows } = await pool.query(
+      // A category is the plan item's identity across months: reuse it instead
+      // of duplicating "Gaji" every time it is added to another month.
+      const { rows: existing } = await pool.query(
+        `select * from categories
+         where household_id = $1 and group_kind = $2 and name = $3
+         order by archived, sort_order, id limit 1`,
+        [householdId, group, name]
+      );
+      if (existing[0]?.archived) {
+        await pool.query('update categories set archived = false where id = $1', [existing[0].id]);
+        existing[0].archived = false;
+      }
+      const cat = existing[0] ?? (await pool.query(
         `insert into categories (household_id, group_kind, name, sort_order)
          values ($1, $2, $3, coalesce((
            select max(sort_order) + 1 from categories where household_id = $1 and group_kind = $2
          ), 0))
          returning *`,
         [householdId, group, name]
-      );
-      const cat = rows[0];
+      )).rows[0];
       const budgetMonthId = await ensureBudgetMonth(pool, householdId, month);
       await upsertBudgetLine(pool, budgetMonthId, cat.id, planned);
       res.status(201).json({ id: cat.id, name: cat.name, group: cat.group_kind, planned, sortOrder: cat.sort_order });
@@ -138,13 +127,31 @@ export function planRouter(pool) {
     }
   });
 
+  /** Removes the line from one month only; the category is archived once no month uses it. */
   r.delete('/categories/:id', requireHouseholdCtx, async (req, res, next) => {
     try {
-      const { rowCount } = await pool.query(
-        'update categories set archived = true where id = $1 and household_id = $2 and archived = false',
-        [req.params.id, req.household.id]
+      const householdId = req.household.id;
+      const month = monthStart(req.query.month);
+      const { rows: catRows } = await pool.query(
+        'select id from categories where id = $1 and household_id = $2 and archived = false',
+        [req.params.id, householdId]
       );
-      res.status(rowCount ? 204 : 404).end();
+      if (!catRows[0]) return res.status(404).json({ error: 'not found' });
+      await pool.query(
+        `delete from budget_lines bl
+         using budget_months bm
+         where bl.budget_month_id = bm.id and bl.category_id = $1
+           and bm.household_id = $2 and bm.month = $3::date`,
+        [req.params.id, householdId, month]
+      );
+      await pool.query(
+        `update categories set archived = true
+         where id = $1 and household_id = $2
+           and not exists (select 1 from budget_lines where category_id = $1)
+           and not exists (select 1 from transactions where category_id = $1 and deleted_at is null)`,
+        [req.params.id, householdId]
+      );
+      res.status(204).end();
     } catch (e) {
       next(e);
     }
@@ -175,13 +182,17 @@ export function planRouter(pool) {
         return res.status(400).json({ error: 'only fixed categories' });
       }
 
-      await client.query(
-        `update transactions set deleted_at = now(), updated_at = now()
-         where category_id = $1 and household_id = $2 and kind = 'expense' and deleted_at is null
-           and occurred_on >= $3::date and occurred_on < ($3::date + interval '1 month')`,
-        [catRows[0].id, householdId, month]
-      );
-      if (actual > 0) {
+      let accountId = req.body?.accountId ?? null;
+      if (accountId) {
+        const { rows: accRows } = await client.query(
+          'select id from accounts where id = $1 and household_id = $2 and archived = false',
+          [accountId, householdId]
+        );
+        if (!accRows[0]) {
+          await client.query('rollback');
+          return res.status(400).json({ error: 'invalid account' });
+        }
+      } else if (actual > 0) {
         const { rows: accRows } = await client.query(
           'select id from accounts where household_id = $1 and archived = false order by name limit 1',
           [householdId]
@@ -190,10 +201,20 @@ export function planRouter(pool) {
           await client.query('rollback');
           return res.status(400).json({ error: 'no account configured' });
         }
+        accountId = accRows[0].id;
+      }
+
+      await client.query(
+        `update transactions set deleted_at = now(), updated_at = now()
+         where category_id = $1 and household_id = $2 and kind = 'expense' and deleted_at is null
+           and occurred_on >= $3::date and occurred_on < ($3::date + interval '1 month')`,
+        [catRows[0].id, householdId, month]
+      );
+      if (actual > 0) {
         await client.query(
           `insert into transactions (household_id, client_id, kind, occurred_on, amount, account_id, category_id, note)
            values ($1, $2, 'expense', $3::date, $4, $5, $6, $7)`,
-          [householdId, randomUUID(), month, actual, accRows[0].id, catRows[0].id, catRows[0].name]
+          [householdId, randomUUID(), month, actual, accountId, catRows[0].id, catRows[0].name]
         );
       }
       await client.query('commit');
@@ -207,9 +228,9 @@ export function planRouter(pool) {
   });
 
   /**
-   * Carries the plan structure (categories + kantongs) into another month with
+   * Carries the plan structure (categories + accounts) into another month with
    * zero allocations. The target month starts empty; each month keeps its own
-   * planned amounts, kantong budgets and logs. Existing target data is kept.
+   * planned amounts and account allocations. Existing target data is kept.
    */
   r.post('/months/copy', requireHouseholdCtx, async (req, res, next) => {
     try {
@@ -227,19 +248,19 @@ export function planRouter(pool) {
          on conflict (budget_month_id, category_id) do nothing`,
         [budgetMonthId, householdId, from]
       );
-      const { rowCount: kantongBudgetLines } = await pool.query(
-        `insert into kantong_budgets (household_id, kantong_id, budget_month_id, allocation)
-         select $2, kb.kantong_id, $1, 0
-         from kantong_budgets kb
-         join budget_months src on src.id = kb.budget_month_id
-         join kantongs k on k.id = kb.kantong_id
-         where kb.household_id = $2 and k.household_id = $2 and src.household_id = $2 and src.month = $3::date
-         on conflict (kantong_id, budget_month_id) do nothing`,
+      const { rowCount: accountBudgetLines } = await pool.query(
+        `insert into account_budgets (household_id, account_id, budget_month_id, allocation)
+         select $2, ab.account_id, $1, 0
+         from account_budgets ab
+         join budget_months src on src.id = ab.budget_month_id
+         join accounts a on a.id = ab.account_id
+         where ab.household_id = $2 and a.household_id = $2 and src.household_id = $2 and src.month = $3::date
+         on conflict (account_id, budget_month_id) do nothing`,
         [budgetMonthId, householdId, from]
       );
       res.json({ ok: true, categories: (await pool.query(
         'select count(*)::int n from budget_lines where budget_month_id = $1', [budgetMonthId]
-      )).rows[0].n, kantongs: kantongBudgetLines });
+      )).rows[0].n, accounts: accountBudgetLines });
     } catch (e) {
       next(e);
     }

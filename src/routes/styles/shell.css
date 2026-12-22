@@ -23,10 +23,7 @@
     background: var(--bg);
     color: var(--fg);
     flex: none;
-    transition: background var(--motion-fast) var(--ease), transform var(--motion-fast) var(--ease);
   }
-  .install-btn:hover { background: var(--surface-warm); }
-  .install-btn:active { transform: scale(0.98); }
   .install-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   .month-pill {
     display: flex;
@@ -44,17 +41,12 @@
     justify-content: center;
     border-radius: var(--radius-pill);
     height: 28px;
-    transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
   }
   .month-arrow { width: 28px; }
   .month-label { gap: 4px; padding: 0 10px; min-width: 112px; font-size: 0.75rem; font-weight: 600; color: var(--fg); }
   .month-label svg, .month-arrow svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
   .month-label svg { width: 12px; height: 12px; color: var(--meta); }
-  .month-arrow:hover, .month-label:hover { background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--fg); }
-  .month-arrow:active, .month-label:active { transform: scale(0.98); }
   .month-arrow:disabled, .month-label:disabled { opacity: 0.45; cursor: default; }
-  .month-arrow:disabled:hover, .month-label:disabled:hover { background: transparent; color: inherit; }
-  .month-arrow:disabled:active, .month-label:disabled:active { transform: none; }
 
   .top-progress {
     position: absolute;
@@ -100,11 +92,9 @@
     box-shadow: var(--elev-float);
     white-space: nowrap;
     backdrop-filter: blur(12px);
-    animation: pop-in var(--motion-base) var(--ease);
   }
   .toast-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
   .toast.error .toast-dot { background: var(--danger); }
-  @keyframes pop-in { from { opacity: 0; transform: translate(-50%, -6px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
   /* ---- scroll area ---- */
   .scroll {
@@ -112,7 +102,6 @@
     overflow-y: auto;
     padding-bottom: 112px;
     scrollbar-width: none;
-    transition: opacity var(--motion-fast) var(--ease);
   }
   .scroll.no-nav { padding-bottom: 24px; }
   .scroll::-webkit-scrollbar { display: none; }

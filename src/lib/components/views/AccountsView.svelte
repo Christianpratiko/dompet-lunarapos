@@ -1,0 +1,155 @@
+<script lang="ts">
+  import { removeTransaction, setDefaultAccount } from '$lib/stores/budget.svelte';
+  import { askConfirm } from '$lib/stores/confirm.svelte';
+  import { showToast } from '$lib/stores/toast.svelte';
+  import { accountStats, budgetStatus, accountTransactions } from '$lib/budget';
+  import { formatBalance, formatNumber, shortDate } from '$lib/money';
+  import type { BudgetState } from '$lib/types';
+
+  let {
+    data,
+    activeId = $bindable(),
+    onOpenAccount,
+    onEditAccount
+  }: {
+    data: BudgetState;
+    activeId: string | null;
+    onOpenAccount: () => void;
+    onEditAccount: (accountId: string) => void;
+  } = $props();
+
+  // Until the user picks a card, show the default account (else the first).
+  const activeAccount = $derived(
+    data.accounts.find((a) => a.id === activeId) ??
+      data.accounts.find((a) => a.id === data.defaultAccountId) ??
+      data.accounts[0] ??
+      null
+  );
+  const history = $derived(activeAccount ? accountTransactions(data, activeAccount.id) : []);
+  const isDefault = $derived(!!activeAccount && activeAccount.id === data.defaultAccountId);
+  let savingDefault = $state(false);
+
+  function selectAccount(id: string) {
+    activeId = id;
+  }
+
+  async function makeDefault(accountId: string) {
+    if (savingDefault) return;
+    savingDefault = true;
+    try {
+      await setDefaultAccount(accountId);
+      showToast('Rekening default diperbarui');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menyimpan rekening default.', 'error');
+    } finally {
+      savingDefault = false;
+    }
+  }
+
+  function removeTx(id: string, title: string, amount: number) {
+    askConfirm('Hapus Transaksi?', `"${title}" senilai Rp ${formatNumber(amount)} akan dihapus.`, async () => {
+      await removeTransaction(id);
+      showToast('Transaksi dihapus');
+    });
+  }
+</script>
+
+<section class="view">
+  <div class="section-head overlay-head">
+    <h2>Rekening</h2>
+    <button type="button" class="soft-link-btn blue" onclick={onOpenAccount}>+ Rekening Baru</button>
+  </div>
+
+  {#if data.accounts.length === 0}
+    <div class="empty-card">
+      <p>Belum ada rekening.</p>
+      <button type="button" class="primary-btn" onclick={onOpenAccount}>+ Buat Rekening</button>
+    </div>
+  {:else}
+    <div class="acct-carousel">
+      {#each data.accounts as a (a.id)}
+        {@const stats = accountStats(data, a)}
+        {@const status = budgetStatus(stats.planned, stats.actual)}
+        {@const pct = stats.planned > 0 ? Math.min(100, Math.round((stats.actual / stats.planned) * 100)) : 0}
+        <button type="button" class="acct-card" class:active={activeAccount?.id === a.id} onclick={() => selectAccount(a.id)}>
+          <span class="acct-top">
+            <span class="acct-name">
+              {a.name}
+              {#if a.id === data.defaultAccountId}<span class="acct-default">Default</span>{/if}
+            </span>
+            <span class="badge {status.status === 'over' ? 'red' : status.status === 'tight' ? 'amber' : status.status === 'safe' ? 'green' : 'blue'}">{status.label}</span>
+          </span>
+          <span class="acct-main">
+            <span class="row-sub">Sisa Anggaran</span>
+            <span class="acct-amount" class:negative={stats.remaining < 0}>
+              {stats.remaining < 0 ? '-' : ''}Rp {formatNumber(Math.abs(stats.remaining))}
+            </span>
+          </span>
+          <span class="mini-bar" aria-hidden="true">
+            <span class="mini-fill {status.status === 'over' ? 'red' : status.status === 'tight' ? 'amber' : 'blue'}" style="width: {pct}%"></span>
+          </span>
+          <span class="acct-stats">
+            <span>
+              <span class="row-sub">Alokasi Bulan Ini</span>
+              <span class="row-amount">Rp {formatNumber(stats.planned)}</span>
+            </span>
+            <span class="separated">
+              <span class="row-sub">Terpakai</span>
+              <span class="row-amount">Rp {formatNumber(stats.actual)}</span>
+            </span>
+          </span>
+        </button>
+      {/each}
+    </div>
+
+    {#if activeAccount}
+      {@const a = activeAccount}
+      {@const stats = accountStats(data, a)}
+      <div class="acct-toolbar">
+        <button
+          type="button"
+          class="soft-link-btn blue"
+          disabled={isDefault || savingDefault}
+          onclick={() => makeDefault(a.id)}
+        >{isDefault ? 'Rekening Default' : 'Jadikan Default'}</button>
+        <button type="button" class="soft-link-btn blue" onclick={() => onEditAccount(a.id)}>Kelola Rekening</button>
+      </div>
+
+      <div class="section">
+        <div class="section-head">
+          <h3>Riwayat {a.name}</h3>
+          <span class="muted-small">bulan ini · {history.length} transaksi</span>
+        </div>
+        <div class="list-card">
+          {#each history as tx (tx.id)}
+            <div class="row">
+              <div class="row-main">
+                <span class="row-title">{tx.note ?? 'Pengeluaran'}</span>
+                <span class="log-meta">
+                  <span>{shortDate(tx.occurredOn)}</span>
+                </span>
+              </div>
+              <div class="row-right inline">
+                <span class="row-amount">−Rp {formatNumber(tx.amount)}</span>
+                <button type="button" class="x-btn" aria-label="Hapus transaksi" onclick={() => removeTx(tx.id, tx.note ?? 'Pengeluaran', tx.amount)}>✕</button>
+              </div>
+            </div>
+          {:else}
+            <div class="empty-row">Belum ada riwayat di rekening ini.</div>
+          {/each}
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="account-total">
+          <span class="muted-small">Saldo rekening</span>
+          <span class="account-total-amount" class:negative={a.balance < 0}>{formatBalance(a.balance)}</span>
+        </div>
+        <div class="account-total">
+          <span class="muted-small">Sisa anggaran</span>
+          <span class="account-total-amount" class:negative={stats.remaining < 0}>{formatBalance(stats.remaining)}</span>
+        </div>
+      </div>
+    {/if}
+  {/if}
+</section>

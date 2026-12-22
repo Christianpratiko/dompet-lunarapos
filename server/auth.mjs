@@ -8,7 +8,7 @@ export const DUMMY_ENABLED = !GOOGLE_CLIENT_ID && !GOOGLE_CLIENT_SECRET;
 export const COOKIE = 'dompet_session';
 export const OAUTH_COOKIE = 'dompet_oauth';
 export const NEXT_COOKIE = 'dompet_next';
-export const SESSION_DAYS = 30;
+const SESSION_DAYS = 30;
 export const google = new OAuth2Client(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET);
 
 export const sha256 = (s) => createHash('sha256').update(s).digest('hex');
@@ -45,11 +45,11 @@ export function googleRedirectUri(req) {
 }
 
 /** Cookies are Secure automatically behind HTTPS (e.g. Cloudflare Tunnel). */
-export function isHttps(req) {
+function isHttps(req) {
   return req.secure || firstHeader(req.headers['x-forwarded-proto']) === 'https';
 }
 
-export function setSessionCookie(req, res, token) {
+function setSessionCookie(req, res, token) {
   const parts = [
     `${COOKIE}=${token}`,
     'Path=/',

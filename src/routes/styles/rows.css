@@ -14,11 +14,9 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    transition: background var(--motion-fast) var(--ease), border-color var(--motion-fast) var(--ease);
   }
   .check svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
   .check.checked { background: var(--success); border-color: var(--success); color: #fff; }
-  .check:active { transform: scale(0.96); }
   .check:disabled { opacity: 0.55; cursor: default; }
   .check .spinner { width: 12px; height: 12px; border-width: 1.6px; color: var(--accent); }
 
@@ -36,7 +34,7 @@
   .count { font-size: 0.6875rem; font-weight: 400; color: var(--meta); margin-left: 4px; }
   .chev { width: 16px; height: 16px; fill: none; stroke: color-mix(in srgb, var(--meta) 60%, transparent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .mini-bar { width: 100%; height: 4px; background: var(--surface-warm); border-radius: var(--radius-pill); overflow: hidden; display: block; }
-  .mini-fill { display: block; height: 100%; border-radius: var(--radius-pill); transition: width var(--motion-base) var(--ease); }
+  .mini-fill { display: block; height: 100%; border-radius: var(--radius-pill); }
   .mini-fill.blue { background: var(--accent); }
   .mini-fill.amber { background: var(--warning); }
   .mini-fill.red { background: var(--danger); }

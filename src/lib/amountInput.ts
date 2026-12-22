@@ -1,6 +1,6 @@
 import { formatNumber, onlyDigits } from './money';
 
-export type AmountInputOptions = {
+type AmountInputOptions = {
   /** Canonical value: raw digits only. */
   value: string;
   /** Called on each keystroke with non-digits stripped. */

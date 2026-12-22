@@ -6,6 +6,10 @@ export interface Account {
   name: string;
   kind: 'cash' | 'bank' | 'ewallet' | 'savings';
   openingBalance: number;
+  /** Opening balance plus every movement booked to this account. */
+  balance: number;
+  /** Monthly envelope: how much of this account is planned for the loaded month. */
+  allocation: number;
 }
 
 export interface Category {
@@ -29,24 +33,7 @@ export interface Transaction {
   deletedAt?: string | null;
 }
 
-export interface KantongLog {
-  id: string;
-  clientId?: string;
-  kantongId: string;
-  occurredOn: string;
-  amount: number;
-  description: string;
-}
-
-export interface Kantong {
-  id: string;
-  name: string;
-  color: string;
-  budget: number;
-  logs: KantongLog[];
-}
-
-export type HouseholdRole = 'owner' | 'member';
+type HouseholdRole = 'owner' | 'member';
 
 export interface HouseholdRef {
   id: string;
@@ -76,10 +63,11 @@ export interface InviteInfo {
 export interface BudgetState {
   month: string;
   household: HouseholdRef | null;
+  /** The signed-in user's preferred account for new transactions, if any. */
+  defaultAccountId: string | null;
   accounts: Account[];
   categories: Category[];
   transactions: Transaction[];
-  kantongs: Kantong[];
 }
 
 export interface User {
@@ -98,4 +86,9 @@ export interface ReceiptSuggestion {
 
 export function isSpend(t: Transaction): boolean {
   return t.kind === 'expense' && !t.deletedAt;
+}
+
+/** Account a new entry should start on: the user's default, else the first active one. */
+export function defaultAccountOf(accounts: Account[], defaultAccountId: string | null): Account | null {
+  return accounts.find((a) => a.id === defaultAccountId) ?? accounts[0] ?? null;
 }

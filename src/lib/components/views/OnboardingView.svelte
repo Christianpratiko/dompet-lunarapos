@@ -274,7 +274,6 @@
     border: 1px solid var(--border-soft);
     border-radius: var(--radius-lg);
     overflow: hidden;
-    transition: border-color var(--motion-fast) var(--ease);
   }
   .choice.active { border-color: var(--border); }
   .choice-head {
@@ -386,11 +385,6 @@
     color: var(--fg-2);
     font-size: var(--fs-meta);
     font-weight: 500;
-    transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
-  }
-  .logout-link:hover:not(:disabled) {
-    background: var(--bg);
-    color: var(--fg);
   }
   .logout-link:disabled {
     opacity: 0.4;

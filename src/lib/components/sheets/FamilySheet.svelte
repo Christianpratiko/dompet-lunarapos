@@ -258,7 +258,6 @@
   .leave-section { padding-top: var(--space-2); }
   .leave-note { margin: 0 4px; font-size: 11px; line-height: 1.4; color: var(--meta); text-align: center; }
   .delete-btn { background: var(--danger); color: var(--accent-on); border-color: transparent; }
-  .delete-btn:hover { background: color-mix(in srgb, var(--danger) 86%, var(--fg)); }
   .invite-copy { margin: 0 4px; font-size: 12px; color: var(--meta); line-height: 1.45; }
   .invite-url {
     margin: 0;

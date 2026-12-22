@@ -2,6 +2,40 @@
 
 create extension if not exists pgcrypto;
 
+-- Legacy tables from the retired kantong model. They must stay in place until
+-- every deployment has migrated their rows into accounts (see the migration at
+-- the end of this file), so they are declared empty here and never written.
+create table if not exists kantongs (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid references households(id) on delete cascade,
+  name text not null,
+  color text not null default '#0071E3',
+  sort_order int not null default 0,
+  archived bool not null default false,
+  created_at timestamptz not null default now()
+);
+create table if not exists kantong_logs (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid references households(id) on delete cascade,
+  client_id uuid not null,
+  kantong_id uuid not null references kantongs(id) on delete cascade,
+  occurred_on date not null,
+  amount numeric(14,2) not null check (amount > 0),
+  description text not null default '',
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz,
+  account_id uuid references accounts(id)
+);
+alter table kantong_logs add column if not exists account_id uuid references accounts(id);
+create table if not exists kantong_budgets (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid references households(id) on delete cascade,
+  kantong_id uuid not null references kantongs(id) on delete cascade,
+  budget_month_id uuid not null references budget_months(id) on delete cascade,
+  allocation numeric(14,2) not null default 0,
+  unique (kantong_id, budget_month_id)
+);
+
 -- People allowed to sign in. Rows are created on first successful Google login.
 create table if not exists users (
   id uuid primary key default gen_random_uuid(),
@@ -62,6 +96,8 @@ create table if not exists accounts (
   archived bool not null default false
 );
 alter table accounts add column if not exists household_id uuid references households(id) on delete cascade;
+-- Preferred account for new transactions, per user (accounts are shared by the household).
+alter table users add column if not exists default_account_id uuid references accounts(id) on delete set null;
 
 create table if not exists categories (
   id uuid primary key default gen_random_uuid(),
@@ -134,42 +170,17 @@ from transactions
 where deleted_at is null and kind = 'expense'
 group by 1,2;
 
--- Kantong (UI: "Rekening"): a fund with one allocation target. Logs are the
--- source of actuals.
-create table if not exists kantongs (
+-- Accounts are the monthly envelopes (kantong was retired): a per-month
+-- allocation for each account, like budget_lines for categories.
+create table if not exists account_budgets (
   id uuid primary key default gen_random_uuid(),
   household_id uuid not null references households(id) on delete cascade,
-  name text not null,
-  color text not null default '#0071E3',
-  sort_order int not null default 0,
-  archived bool not null default false,
-  created_at timestamptz not null default now()
-);
-alter table kantongs add column if not exists household_id uuid references households(id) on delete cascade;
-
-create table if not exists kantong_logs (
-  id uuid primary key default gen_random_uuid(),
-  household_id uuid not null references households(id) on delete cascade,
-  client_id uuid not null,
-  kantong_id uuid not null references kantongs(id) on delete cascade,
-  occurred_on date not null,
-  amount numeric(14,2) not null check (amount > 0),
-  description text not null default '',
-  updated_at timestamptz not null default now(),
-  deleted_at timestamptz
-);
-alter table kantong_logs add column if not exists household_id uuid references households(id) on delete cascade;
-
--- A kantong's allocation target is planned per month, like budget_lines.
-create table if not exists kantong_budgets (
-  id uuid primary key default gen_random_uuid(),
-  household_id uuid not null references households(id) on delete cascade,
-  kantong_id uuid not null references kantongs(id) on delete cascade,
+  account_id uuid not null references accounts(id) on delete cascade,
   budget_month_id uuid not null references budget_months(id) on delete cascade,
   allocation numeric(14,2) not null default 0,
-  unique (kantong_id, budget_month_id)
+  unique (account_id, budget_month_id)
 );
-create index if not exists kantong_budgets_household_idx on kantong_budgets(household_id);
+create index if not exists account_budgets_household_idx on account_budgets(household_id);
 
 -- One-time backfill for databases created by the old single-household schema.
 do $$
@@ -263,8 +274,6 @@ alter table categories alter column household_id set not null;
 alter table item_templates alter column household_id set not null;
 alter table budget_months alter column household_id set not null;
 alter table transactions alter column household_id set not null;
-alter table kantongs alter column household_id set not null;
-alter table kantong_logs alter column household_id set not null;
 
 -- Scope formerly-global unique constraints to a household.
 alter table budget_months drop constraint if exists budget_months_month_key;
@@ -273,54 +282,57 @@ create unique index if not exists budget_months_household_month_key on budget_mo
 alter table transactions drop constraint if exists transactions_client_id_key;
 create unique index if not exists transactions_household_client_key on transactions(household_id, client_id);
 
-alter table kantong_logs drop constraint if exists kantong_logs_client_id_key;
-create unique index if not exists kantong_logs_household_client_key on kantong_logs(household_id, client_id);
-
 create index if not exists accounts_household_idx on accounts(household_id);
 create index if not exists categories_household_idx on categories(household_id);
 create index if not exists transactions_household_month_idx on transactions(household_id, occurred_on desc);
 create index if not exists budget_months_household_idx on budget_months(household_id);
-create index if not exists kantongs_household_idx on kantongs(household_id);
-create index if not exists kantong_logs_household_month_idx on kantong_logs(household_id, occurred_on desc);
 
--- "Daftar Barang" mode was removed: a kantong is now always one allocation.
--- Item-mode kantongs move their planned total into budget, so their remaining
--- stays the same; existing logs keep their amounts.
+-- Kantong was retired: accounts are the monthly envelopes now. Each active
+-- kantong becomes an account keeping its name; its month allocations move to
+-- account_budgets and its logs become real expense transactions on it.
+-- Idempotent: logs already converted have a transaction with the same client_id.
 do $$
+declare
+  k record;
+  new_account uuid;
 begin
-  if exists (select 1 from information_schema.columns
-             where table_name = 'kantongs' and column_name = 'mode') then
-    if to_regclass('kantong_items') is not null then
-      update kantongs k
-      set budget = coalesce((
-            select sum(ki.qty * ki.unit_price) from kantong_items ki
-            where ki.kantong_id = k.id and ki.archived = false
-          ), 0)
-      where k.mode = 'items';
+  if to_regclass('kantongs') is null then
+    return;
+  end if;
+  for k in select * from kantongs where archived = false loop
+    select a.id into new_account
+    from accounts a
+    where a.household_id = k.household_id and a.name = k.name
+    order by a.archived, a.id
+    limit 1;
+    if new_account is null then
+      insert into accounts (household_id, name, kind, opening_balance)
+      values (k.household_id, k.name, 'cash', 0)
+      returning id into new_account;
     end if;
-    alter table kantongs drop constraint if exists kantongs_mode_check;
-    alter table kantongs drop column mode;
-  end if;
-  if exists (select 1 from information_schema.columns
-             where table_name = 'kantong_logs' and column_name = 'item_id') then
-    alter table kantong_logs drop column item_id;
-  end if;
-  drop table if exists kantong_items;
+
+    insert into account_budgets (household_id, account_id, budget_month_id, allocation)
+    select kb.household_id, new_account, kb.budget_month_id, kb.allocation
+    from kantong_budgets kb
+    where kb.kantong_id = k.id
+    on conflict (account_id, budget_month_id) do update set allocation = excluded.allocation;
+
+    insert into transactions (household_id, client_id, kind, occurred_on, amount, account_id, note)
+    select kl.household_id, kl.client_id, 'expense', kl.occurred_on, kl.amount, new_account, kl.description
+    from kantong_logs kl
+    where kl.kantong_id = k.id and kl.deleted_at is null
+    on conflict (household_id, client_id) do nothing;
+  end loop;
+
+  -- Logs booked straight to an account without a kantong.
+  insert into transactions (household_id, client_id, kind, occurred_on, amount, account_id, note)
+  select kl.household_id, kl.client_id, 'expense', kl.occurred_on, kl.amount, kl.account_id, kl.description
+  from kantong_logs kl
+  where kl.deleted_at is null and kl.account_id is not null
+  on conflict (household_id, client_id) do nothing;
 end $$;
 
--- Kantong allocation became month-scoped (kantong_budgets). Copy the old
--- household-wide value into every month that already exists, then drop the
--- column so a new month starts from 0 (copy it explicitly with /months/copy).
-do $$
-begin
-  if exists (select 1 from information_schema.columns
-             where table_name = 'kantongs' and column_name = 'budget') then
-    insert into kantong_budgets (household_id, kantong_id, budget_month_id, allocation)
-    select k.household_id, k.id, bm.id, k.budget
-    from kantongs k
-    join budget_months bm on bm.household_id = k.household_id
-    where k.budget <> 0
-    on conflict (kantong_id, budget_month_id) do nothing;
-    alter table kantongs drop column budget;
-  end if;
-end $$;
+-- Their rows now live in accounts/account_budgets/transactions.
+drop table if exists kantong_budgets;
+drop table if exists kantong_logs;
+drop table if exists kantongs;

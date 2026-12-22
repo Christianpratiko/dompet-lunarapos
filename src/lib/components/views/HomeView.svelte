@@ -1,7 +1,7 @@
 <script lang="ts">
   import { setFixedActual } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
-  import { categoryActual, budgetStatus, categoryProgress } from '$lib/budget';
+  import { categoryActual, budgetStatus, categoryProgress, totalAccountBalance } from '$lib/budget';
   import type { PlanSummary } from '$lib/budget';
   import { formatNumber } from '$lib/money';
   import type { BudgetState, Category } from '$lib/types';
@@ -26,6 +26,7 @@
   let busyFixedId = $state<string | null>(null);
 
   const usageStatus = $derived(budgetStatus(summary.totalPlanned, summary.totalActual));
+  const accountBalance = $derived(totalAccountBalance(data.accounts));
 
   const allocationBadge = $derived.by(() => {
     const s = summary;
@@ -56,11 +57,11 @@
 <section class="view">
   <div class="hero-card">
     <div class="hero-top">
-      <span class="muted-small">Sisa Saldo Utama</span>
+      <span class="muted-small">Saldo Rekening</span>
       <span class="badge {allocationBadge.tone}">{allocationBadge.text}</span>
     </div>
-    <div class="hero-balance" class:negative={summary.balance < 0}>
-      {summary.balance < 0 ? '-' : ''}Rp {formatNumber(Math.abs(summary.balance))}
+    <div class="hero-balance" class:negative={accountBalance < 0}>
+      {accountBalance < 0 ? '-' : ''}Rp {formatNumber(Math.abs(accountBalance))}
     </div>
 
     <div class="usage-bar-wrap">

@@ -1,9 +1,9 @@
-export interface BeforeInstallPromptEvent extends Event {
+interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
-export type InstallOutcome = 'accepted' | 'dismissed' | 'instructions';
+type InstallOutcome = 'accepted' | 'dismissed' | 'instructions';
 
 let deferredPrompt: BeforeInstallPromptEvent | null = null;
 let initialized = false;

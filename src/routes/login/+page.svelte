@@ -257,11 +257,6 @@
     border: 1px solid var(--border);
     color: var(--fg);
   }
-  .google-btn:hover:not(.busy) {
-    background: var(--surface-warm);
-    border-color: var(--meta);
-    text-decoration: none;
-  }
   .google-btn.busy {
     opacity: 0.6;
     pointer-events: none;

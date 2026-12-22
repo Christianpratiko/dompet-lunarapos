@@ -1,14 +1,14 @@
-import type { BudgetState, Category, CategoryGroup, Kantong, Transaction } from '../types';
+import type { Account, BudgetState, CategoryGroup, Transaction } from '../types';
 import { currentMonth, todayISO, uid } from '../money';
 import { api } from '../api';
 
 const emptyState = (month: string): BudgetState => ({
   month,
   household: null,
+  defaultAccountId: null,
   accounts: [],
   categories: [],
-  transactions: [],
-  kantongs: []
+  transactions: []
 });
 
 export const budget = $state<{
@@ -37,10 +37,10 @@ export async function load(month = budget.state.month): Promise<boolean> {
     budget.state = {
       month: data.month,
       household: data.household ?? null,
+      defaultAccountId: data.defaultAccountId ?? null,
       accounts: data.accounts,
       categories: data.categories,
-      transactions: data.transactions,
-      kantongs: data.kantongs
+      transactions: data.transactions
     };
     budget.loaded = true;
     budget.error = null;
@@ -81,16 +81,16 @@ export async function setPlanned(id: string, planned: number): Promise<void> {
 }
 
 export async function deletePlanItem(id: string): Promise<void> {
-  await api.deleteCategory(id);
-  budget.state = {
-    ...budget.state,
-    categories: budget.state.categories.filter((c) => c.id !== id),
-    transactions: budget.state.transactions.filter((t) => t.categoryId !== id)
-  };
+  await api.deleteCategory(id, budget.state.month);
+  // The category is shared across months and may still hold transactions here,
+  // so let the server decide what this month shows.
+  if (!(await load(budget.state.month))) {
+    throw new Error(budget.error ?? 'Gagal memuat data terbaru.');
+  }
 }
 
-export async function setFixedActual(id: string, actual: number): Promise<void> {
-  await api.setFixedActual(id, actual, budget.state.month);
+export async function setFixedActual(id: string, actual: number, accountId?: string): Promise<void> {
+  await api.setFixedActual(id, actual, budget.state.month, accountId);
   if (!(await load(budget.state.month))) {
     throw new Error(budget.error ?? 'Gagal memuat data terbaru.');
   }
@@ -103,8 +103,18 @@ export async function copyPlanToMonth(to: string): Promise<void> {
   }
 }
 
+/** Keeps the account card in sync with a movement without a full reload. */
+function shiftAccount(accountId: string | undefined, delta: number) {
+  if (!accountId || delta === 0) return;
+  budget.state = {
+    ...budget.state,
+    accounts: budget.state.accounts.map((a) => (a.id === accountId ? { ...a, balance: a.balance + delta } : a))
+  };
+}
+
 export async function recordTransaction(input: {
   categoryId: string;
+  accountId: string;
   amount: number;
   note: string;
   occurredOn?: string;
@@ -115,75 +125,65 @@ export async function recordTransaction(input: {
     kind: 'expense',
     occurredOn,
     amount: input.amount,
-    accountId: budget.state.accounts[0]?.id,
+    accountId: input.accountId,
     categoryId: input.categoryId,
     note: input.note
   });
   budget.state = { ...budget.state, transactions: [saved, ...budget.state.transactions] };
+  shiftAccount(saved.accountId, -saved.amount);
   return saved;
 }
+
 
 export async function removeTransaction(id: string): Promise<void> {
+  const removed = budget.state.transactions.find((t) => t.id === id);
   await api.deleteTx(id);
   budget.state = { ...budget.state, transactions: budget.state.transactions.filter((t) => t.id !== id) };
+  if (removed) shiftAccount(removed.accountId, removed.kind === 'income' ? -removed.amount : removed.amount);
 }
 
-export async function createKantong(input: { name: string; budget: number }): Promise<Kantong> {
-  const palette = ['#0071E3', '#34C759', '#FF9F0A', '#AF52DE', '#FF3B30'];
-  const color = palette[budget.state.kantongs.length % palette.length];
-  const saved = await api.createKantong({ ...input, color, month: budget.state.month });
-  budget.state = { ...budget.state, kantongs: [...budget.state.kantongs, saved] };
+export async function createAccount(input: {
+  name: string;
+  kind: Account['kind'];
+  openingBalance?: number;
+  allocation?: number;
+}): Promise<Account> {
+  const saved = await api.createAccount({ ...input, month: budget.state.month });
+  budget.state = { ...budget.state, accounts: [...budget.state.accounts, saved] };
   return saved;
 }
 
-export async function updateKantong(id: string, input: { name?: string; budget?: number }): Promise<void> {
-  await api.updateKantong(id, { ...input, month: budget.state.month });
+export async function updateAccount(
+  id: string,
+  input: { name?: string; kind?: Account['kind']; allocation?: number }
+): Promise<void> {
+  await api.updateAccount(id, { ...input, month: budget.state.month });
   budget.state = {
     ...budget.state,
-    kantongs: budget.state.kantongs.map((k) => {
-      if (k.id !== id) return k;
-      const next = { ...k };
+    accounts: budget.state.accounts.map((a) => {
+      if (a.id !== id) return a;
+      const next = { ...a };
       if (input.name !== undefined) next.name = input.name;
-      if (input.budget !== undefined) next.budget = input.budget;
+      if (input.kind !== undefined) next.kind = input.kind;
+      if (input.allocation !== undefined) next.allocation = input.allocation;
       return next;
     })
   };
 }
 
-export async function deleteKantong(id: string): Promise<void> {
-  await api.deleteKantong(id);
-  budget.state = { ...budget.state, kantongs: budget.state.kantongs.filter((k) => k.id !== id) };
-}
-
-export async function addKantongLog(input: {
-  kantongId: string;
-  amount: number;
-  description: string;
-  occurredOn?: string;
-}): Promise<void> {
-  const saved = await api.createKantongLog({
-    clientId: uid(),
-    kantongId: input.kantongId,
-    occurredOn: input.occurredOn ?? todayISO(),
-    amount: input.amount,
-    description: input.description
-  });
+export async function deleteAccount(id: string): Promise<void> {
+  await api.deleteAccount(id);
   budget.state = {
     ...budget.state,
-    kantongs: budget.state.kantongs.map((k) =>
-      k.id === input.kantongId ? { ...k, logs: [saved, ...k.logs] } : k
-    )
+    defaultAccountId: budget.state.defaultAccountId === id ? null : budget.state.defaultAccountId,
+    accounts: budget.state.accounts.filter((a) => a.id !== id)
   };
 }
 
-export async function deleteKantongLog(kantongId: string, logId: string): Promise<void> {
-  await api.deleteKantongLog(logId);
-  budget.state = {
-    ...budget.state,
-    kantongs: budget.state.kantongs.map((k) =>
-      k.id === kantongId ? { ...k, logs: k.logs.filter((l) => l.id !== logId) } : k
-    )
-  };
+/** Sets (or clears, with null) the signed-in user's default account for new entries. */
+export async function setDefaultAccount(accountId: string | null): Promise<void> {
+  const res = await api.setDefaultAccount(accountId);
+  budget.state = { ...budget.state, defaultAccountId: res.accountId };
 }
 
 export async function createHousehold(name: string): Promise<void> {

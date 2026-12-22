@@ -20,7 +20,7 @@ async function insertHousehold(client, userId, name) {
   return h;
 }
 
-export async function createHouseholdForUser(client, userId, name) {
+async function createHouseholdForUser(client, userId, name) {
   return insertHousehold(client, userId, name);
 }
 
@@ -279,6 +279,12 @@ export function householdsRouter(pool) {
     const client = await pool.connect();
     try {
       await client.query('begin');
+      // Users outside the household may still point their default at one of its accounts.
+      await client.query(
+        `update users set default_account_id = null
+         where default_account_id in (select id from accounts where household_id = $1)`,
+        [req.params.id]
+      );
       const { rows: [membership] } = await client.query(
         'select role from household_members where household_id = $1 and user_id = $2 for update',
         [req.params.id, req.user.id]

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { money, normalizeMonth, monthStart, toTx, toKantongLog } from '../db.mjs';
+import { money, normalizeMonth, monthStart, toTx } from '../db.mjs';
 import { requireUser } from '../auth.mjs';
 import { ensureUserHousehold } from '../households.mjs';
 
@@ -22,7 +22,7 @@ export function stateRouter(pool) {
       const month = normalizeMonth(req.query.month);
       const household = await ensureUserHousehold(pool, req.user);
       if (!household) {
-        return res.json({ month, household: null, accounts: [], categories: [], transactions: [], kantongs: [] });
+        return res.json({ month, household: null, defaultAccountId: null, accounts: [], categories: [], transactions: [] });
       }
       const start = monthStart(month);
       const householdId = household.id;
@@ -31,14 +31,50 @@ export function stateRouter(pool) {
         { rows: cats },
         { rows: txs },
         { rows: planned },
-        { rows: kantongs },
-        { rows: kLogs },
-        { rows: kBudgets }
+        { rows: allocations },
+        { rows: defaultAccount }
       ] = await Promise.all([
-        pool.query('select * from accounts where household_id = $1 and archived = false order by name', [householdId]),
+        // Month balance only: each month starts from zero, nothing carries over.
         pool.query(
-          'select * from categories where household_id = $1 and archived = false order by sort_order, name',
-          [householdId]
+          `select a.id, a.name, a.kind, a.opening_balance,
+             coalesce((select sum(case t.kind
+                   when 'income' then t.amount
+                   when 'expense' then -t.amount
+                   else -t.amount end)
+                 from transactions t
+                 where t.account_id = a.id and t.deleted_at is null
+                   and t.occurred_on >= $2::date and t.occurred_on < ($2::date + interval '1 month')), 0)
+             + coalesce((select sum(t.amount)
+                 from transactions t
+                 where t.counter_account_id = a.id and t.deleted_at is null
+                   and t.kind in ('transfer', 'saving')
+                   and t.occurred_on >= $2::date and t.occurred_on < ($2::date + interval '1 month')), 0)
+             as balance
+           from accounts a
+           where a.household_id = $1 and a.archived = false
+           order by a.name`,
+          [householdId, start]
+        ),
+        // Only plan lines that exist for this month (or categories that really
+        // have transactions in it): each month starts clean, a category appears
+        // once it is created or copied into it.
+        pool.query(
+          `select c.* from categories c
+           where c.household_id = $1 and c.archived = false
+             and (
+               exists (
+                 select 1 from budget_lines bl
+                 join budget_months bm on bm.id = bl.budget_month_id
+                 where bl.category_id = c.id and bm.household_id = $1 and bm.month = $2::date
+               )
+               or exists (
+                 select 1 from transactions t
+                 where t.category_id = c.id and t.household_id = $1 and t.deleted_at is null
+                   and t.occurred_on >= $2::date and t.occurred_on < ($2::date + interval '1 month')
+               )
+             )
+           order by c.sort_order, c.name`,
+          [householdId, start]
         ),
         pool.query(
           `select * from transactions
@@ -48,45 +84,45 @@ export function stateRouter(pool) {
           [householdId, start]
         ),
         pool.query(
-          `select bl.category_id, bl.planned, bl.rollover
+          `select bl.category_id, bl.planned
            from budget_lines bl
            join budget_months bm on bm.id = bl.budget_month_id
            join categories c on c.id = bl.category_id
            where bm.household_id = $1 and c.household_id = $1 and bm.month = $2::date`,
           [householdId, start]
         ),
-        pool.query('select * from kantongs where household_id = $1 and archived = false order by sort_order, created_at', [
-          householdId
-        ]),
         pool.query(
-          `select kl.* from kantong_logs kl join kantongs k on k.id = kl.kantong_id
-           where k.household_id = $1 and kl.household_id = $1
-             and kl.deleted_at is null and k.archived = false
-             and kl.occurred_on >= $2::date and kl.occurred_on < ($2::date + interval '1 month')
-           order by kl.occurred_on desc, kl.updated_at desc`,
+          `select ab.account_id, ab.allocation
+           from account_budgets ab
+           join budget_months bm on bm.id = ab.budget_month_id
+           where ab.household_id = $1 and bm.household_id = $1 and bm.month = $2::date`,
           [householdId, start]
         ),
+        // A stale default (archived account, or from a household the user left) reads as none.
         pool.query(
-          `select kb.kantong_id, kb.allocation
-           from kantong_budgets kb
-           join budget_months bm on bm.id = kb.budget_month_id
-           where kb.household_id = $1 and bm.household_id = $1 and bm.month = $2::date`,
-          [householdId, start]
+          `select u.default_account_id
+           from users u
+           join accounts a on a.id = u.default_account_id and a.household_id = $2 and a.archived = false
+           where u.id = $1`,
+          [req.user.id, householdId]
         )
       ]);
 
-      const plannedByCat = new Map(planned.map((p) => [p.category_id, money(p.planned) + money(p.rollover)]));
-      const allocationByKantong = new Map(kBudgets.map((b) => [b.kantong_id, money(b.allocation)]));
-      const logsByKantong = new Map();
-      for (const log of kLogs) {
-        if (!logsByKantong.has(log.kantong_id)) logsByKantong.set(log.kantong_id, []);
-        logsByKantong.get(log.kantong_id).push(toKantongLog(log));
-      }
+      const plannedByCat = new Map(planned.map((p) => [p.category_id, money(p.planned)]));
+      const allocationByAccount = new Map(allocations.map((a) => [a.account_id, money(a.allocation)]));
 
       res.json({
         month,
         household,
-        accounts: accounts.map((a) => ({ id: a.id, name: a.name, kind: a.kind, openingBalance: money(a.opening_balance) })),
+        defaultAccountId: defaultAccount[0]?.default_account_id ?? null,
+        accounts: accounts.map((a) => ({
+          id: a.id,
+          name: a.name,
+          kind: a.kind,
+          openingBalance: money(a.opening_balance),
+          balance: money(a.balance),
+          allocation: allocationByAccount.get(a.id) ?? 0
+        })),
         categories: cats.map((c) => ({
           id: c.id,
           name: c.name,
@@ -94,14 +130,7 @@ export function stateRouter(pool) {
           planned: plannedByCat.get(c.id) ?? 0,
           sortOrder: c.sort_order
         })),
-        transactions: txs.map(toTx),
-        kantongs: kantongs.map((k) => ({
-          id: k.id,
-          name: k.name,
-          color: k.color,
-          budget: allocationByKantong.get(k.id) ?? 0,
-          logs: logsByKantong.get(k.id) ?? []
-        }))
+        transactions: txs.map(toTx)
       });
     } catch (e) {
       next(e);

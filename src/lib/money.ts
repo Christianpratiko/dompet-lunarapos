@@ -9,7 +9,7 @@ export function formatNumber(n: number): string {
 
 /** Sign and label for a money movement by transaction kind.
  *  expense spends, income adds, transfer/saving only move money between pockets. */
-export type MoneyTone = 'neutral' | 'positive' | 'muted';
+type MoneyTone = 'neutral' | 'positive' | 'muted';
 
 export function moneyKindMeta(kind: TxKind): { sign: '' | '+' | '-'; tone: MoneyTone; tag?: string } {
   switch (kind) {
@@ -28,6 +28,11 @@ export function moneyKindMeta(kind: TxKind): { sign: '' | '+' | '-'; tone: Money
 export function formatSigned(n: number, kind: TxKind): string {
   const { sign } = moneyKindMeta(kind);
   return `${sign === '-' ? '\u2212' : sign}Rp ${formatNumber(Math.abs(n))}`;
+}
+
+/** Signed balance for an account or wallet: "−Rp 12.000" when in the red. */
+export function formatBalance(n: number): string {
+  return `${n < 0 ? '\u2212' : ''}Rp ${formatNumber(Math.abs(n))}`;
 }
 
 /** Keeps only decimal digits. */
