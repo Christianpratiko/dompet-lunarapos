@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { fade, fly } from 'svelte/transition';
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import { setFixedActual } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { categoryActual, budgetStatus, categoryProgress, totalAccountBalance } from '$lib/budget';
@@ -25,6 +27,12 @@
 
   let homeFilter = $state<'all' | 'fixed' | 'variable'>('all');
   let busyFixedId = $state<string | null>(null);
+
+  const reducedMotion = prefersReducedMotion();
+  const sectionMotion = { duration: reducedMotion ? 0 : 240, easing: easeAppleOut };
+  const rowMotion = { duration: reducedMotion ? 0 : 180, easing: easeAppleOut };
+  const rowOutMotion = { duration: reducedMotion ? 0 : 150, easing: easeAppleOut };
+  const segIndex = $derived(homeFilter === 'all' ? 0 : homeFilter === 'fixed' ? 1 : 2);
 
   const usageStatus = $derived(budgetStatus(summary.totalPlanned, summary.totalActual));
   const accountBalance = $derived(totalAccountBalance(data.accounts));
@@ -96,30 +104,35 @@
   </div>
 
   <div class="segmented" role="group" aria-label="Filter pengeluaran">
+    <span class="seg-thumb" aria-hidden="true" style="--seg-index: {segIndex}"></span>
     <button type="button" class:active={homeFilter === 'all'} aria-pressed={homeFilter === 'all'} onclick={() => (homeFilter = 'all')}>Semua</button>
     <button type="button" class:active={homeFilter === 'fixed'} aria-pressed={homeFilter === 'fixed'} onclick={() => (homeFilter = 'fixed')}>Tetap</button>
     <button type="button" class:active={homeFilter === 'variable'} aria-pressed={homeFilter === 'variable'} onclick={() => (homeFilter = 'variable')}>Harian</button>
   </div>
 
   {#if homeFilter === 'all' || homeFilter === 'fixed'}
-    <div class="section">
+    <div class="section" in:fly={{ y: 6, opacity: 0, ...sectionMotion }}>
       <div class="section-head">
         <h2>Pengeluaran Tetap</h2>
         <span class="tnum muted-small">{formatNumber(summary.fixedActual)} / {formatNumber(summary.fixedPlanned)}</span>
       </div>
       <div class="list-card">
-        {#each fixedExpenses as item (item.id)}
+        {#each fixedExpenses as item, i (item.id)}
           {@const progress = categoryProgress(data, item)}
           {@const actual = progress.actual}
           {@const isPaid = item.planned > 0 && actual >= item.planned}
           {@const variance = progress.variance}
-          <div class="row">
+          <div
+            class="row"
+            in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: reducedMotion ? 0 : Math.min(i, 4) * 30 }}
+            out:fade={rowOutMotion}
+          >
             <div class="row-main inline">
               <button type="button" class="check" class:checked={isPaid} onclick={() => toggleFixed(item)} aria-label={`Tandai ${item.name} lunas`} aria-busy={busyFixedId === item.id} disabled={busyFixedId !== null}>
                 {#if busyFixedId === item.id}
                   <span class="spinner" aria-hidden="true"></span>
                 {:else}
-                  <svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7" /></svg>
+                  <svg viewBox="0 0 24 24"><path pathLength="1" d="M5 13l4 4L19 7" /></svg>
                 {/if}
               </button>
               <button type="button" class="row-text as-button" onclick={() => onFixed(item)}>
@@ -150,17 +163,23 @@
   {/if}
 
   {#if homeFilter === 'all' || homeFilter === 'variable'}
-    <div class="section">
+    <div class="section" in:fly={{ y: 6, opacity: 0, ...sectionMotion }}>
       <div class="section-head">
         <h2>Pengeluaran Harian</h2>
         <span class="tnum muted-small">{formatNumber(summary.variableActual)} / {formatNumber(summary.variablePlanned)}</span>
       </div>
       <div class="list-card">
-        {#each variableExpenses as cat (cat.id)}
+        {#each variableExpenses as cat, i (cat.id)}
           {@const progress = categoryProgress(data, cat)}
           {@const actual = progress.actual}
           {@const variance = progress.variance}
-          <button type="button" class="var-row" onclick={() => onDetail(cat.id)}>
+          <button
+            type="button"
+            class="var-row"
+            onclick={() => onDetail(cat.id)}
+            in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: reducedMotion ? 0 : Math.min(i, 4) * 30 }}
+            out:fade={rowOutMotion}
+          >
             <span class="var-top">
               <span class="var-left">
                 <span class="row-title">

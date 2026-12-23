@@ -5,6 +5,8 @@
     busy = false,
     showInstall = false,
     onInstall,
+    reloading = false,
+    onReload,
     onPrev,
     onNext,
     onPickMonth
@@ -14,6 +16,8 @@
     busy?: boolean;
     showInstall?: boolean;
     onInstall?: () => void;
+    reloading?: boolean;
+    onReload?: () => void;
     onPrev: () => void;
     onNext: () => void;
     onPickMonth: () => void;
@@ -23,6 +27,11 @@
 <header class="topbar">
   <span class="view-title">{title}</span>
   <div class="topbar-actions">
+    {#if onReload}
+      <button type="button" class="install-btn" onclick={onReload} disabled={reloading} aria-label="Muat ulang aplikasi" title="Muat ulang aplikasi">
+        <svg viewBox="0 0 24 24" aria-hidden="true" class:reload-spin={reloading}><path d="M20 12a8 8 0 11-2.34-5.66M20 4v5h-5" /></svg>
+      </button>
+    {/if}
     {#if showInstall}
       <button type="button" class="install-btn" onclick={onInstall} aria-label="Install aplikasi" title="Install aplikasi">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" /></svg>

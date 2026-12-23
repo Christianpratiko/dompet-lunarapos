@@ -1,7 +1,7 @@
 export type Tab = 'home' | 'accounts' | 'plan';
 
 export const TABS: { tab: Tab; path: string; title: string; label: string }[] = [
-  { tab: 'home', path: '/', title: 'Ringkasan', label: 'Ringkasan' },
+  { tab: 'home', path: '/', title: 'Ringkasan', label: 'Beranda' },
   { tab: 'accounts', path: '/rekening', title: 'Rekening', label: 'Rekening' },
   { tab: 'plan', path: '/rencana', title: 'Rencana', label: 'Rencana' }
 ];

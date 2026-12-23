@@ -109,6 +109,14 @@
     justify-content: center;
     flex: none;
   }
+  @media (prefers-reduced-motion: no-preference) {
+    :is(.soft-link-btn, .ghost-pill, .small-primary, .primary-btn, .danger-btn, .green-pill, .x-btn):not(:disabled) {
+      transition:
+        background-color var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out),
+        transform var(--dur-fast) var(--ease-out);
+    }
+  }
   .row-status.blue, .row-sub.blue { color: var(--accent); font-weight: 500; }
   .row-status.red, .row-sub.red { color: var(--danger); font-weight: 500; }
   .row-status.amber, .row-sub.amber { color: var(--warning); font-weight: 500; }

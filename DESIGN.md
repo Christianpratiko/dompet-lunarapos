@@ -248,6 +248,12 @@ Reference values are CSS px at the default root size; implementation uses the
 - **Hero dashboard card:** white card holding the remaining balance, the
   usage bar, and the three metric columns (`.metric`, `.metric-label`,
   `.metric-value` in `src/routes/styles/home.css`).
+- **Account pager (Rekening):** one full-width card per account in a mandatory
+  x-snap track (`.acct-carousel` in `src/routes/styles/accounts.css`). No peek
+  of the next card: a swipe selects the card it lands on, and the pill dots
+  (`.acct-dot`) below the track jump between accounts when there is more than
+  one. The card focus ring is drawn inside (`outline-offset: -2px`) because the
+  track clips its children.
 - **Base primitives:** `.card` in `src/app.css` is the flat bordered panel;
   `.showcase` is the dark chapter used by onboarding/invite.
 - **Brand tile:** `72px` white square, `--border-soft`, `--radius-lg`, and

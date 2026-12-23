@@ -16,6 +16,7 @@
     flex: none;
   }
   .check svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+  .check svg path { stroke-dasharray: 1; }
   .check.checked { background: var(--success); border-color: var(--success); color: #fff; }
   .check:disabled { opacity: 0.55; cursor: default; }
   .check .spinner { width: 12px; height: 12px; border-width: 1.6px; color: var(--accent); }
@@ -37,6 +38,19 @@
   .mini-fill { display: block; width: 100%; height: 100%; border-radius: var(--radius-pill); transform-origin: left center; transform: scaleX(var(--fill, 0)); }
   @media (prefers-reduced-motion: no-preference) {
     .mini-fill { transition: transform var(--dur-slow) var(--ease-out); }
+    .check { transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out); }
+    .check:not(.checked) svg path { stroke-dashoffset: 1; }
+    .check.checked { animation: check-pop var(--dur-med) var(--ease-out); }
+    .check.checked svg path { animation: check-draw var(--dur-fast) var(--ease-out); }
+    @keyframes check-pop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.08); }
+      100% { transform: scale(1); }
+    }
+    @keyframes check-draw {
+      from { stroke-dashoffset: 1; }
+      to { stroke-dashoffset: 0; }
+    }
   }
   .mini-fill.blue { background: var(--accent); }
   .mini-fill.amber { background: var(--warning); }

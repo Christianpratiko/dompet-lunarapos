@@ -48,6 +48,8 @@
     color: var(--fg);
     cursor: pointer;
   }
+  .inline-name.as-text,
+  .inline-amount.as-text { transition: color var(--dur-fast) var(--ease-out); }
   .inline-name.as-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .inline-amount.as-text {
     width: auto;
@@ -80,6 +82,10 @@
   .inline-amount:focus { box-shadow: var(--focus-ring); }
   .inline-amount.green, .inline-amount.as-text.green { color: var(--success); }
   .inline-amount.blue, .inline-amount.as-text.blue { color: var(--accent); }
+  @media (prefers-reduced-motion: reduce) {
+    .inline-name.as-text,
+    .inline-amount.as-text { transition: none; }
+  }
 
   .account-card {
     display: flex;

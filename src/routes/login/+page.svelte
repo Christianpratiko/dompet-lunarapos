@@ -4,6 +4,7 @@
   import { page } from '$app/state';
   import { signInDummy } from '$lib/stores/auth.svelte';
   import AuthShell from '$lib/components/AuthShell.svelte';
+  import logo from '$lib/assets/logo.png';
 
   let mode = $state<'loading' | 'google' | 'dummy' | 'unconfigured'>('loading');
   let error = $state<string | null>(null);
@@ -84,7 +85,7 @@
     <div class="login-main">
       <div class="lockup">
         <div class="brand-tile">
-          <img src="/icons/logo.png" alt="" width="46" height="46" aria-hidden="true" />
+          <img src={logo} alt="" width="46" height="46" aria-hidden="true" />
         </div>
         <h1 class="login-title">Dompet Lunara</h1>
         <p class="login-lead">Satu rumah, satu anggaran.</p>

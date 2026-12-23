@@ -6,6 +6,7 @@
   import { acceptInvite } from '$lib/stores/budget.svelte';
   import AuthShell from '$lib/components/AuthShell.svelte';
   import type { InviteInfo } from '$lib/types';
+  import logo from '$lib/assets/logo.png';
 
   let loading = $state(true);
   let info = $state<InviteInfo | null>(null);
@@ -98,7 +99,7 @@
       </div>
 
       <p class="brand-line">
-        <img src="/icons/logo.png" alt="" width="28" height="28" aria-hidden="true" />
+        <img src={logo} alt="" width="28" height="28" aria-hidden="true" />
         <span>Dompet Lunara</span>
       </p>
     </div>

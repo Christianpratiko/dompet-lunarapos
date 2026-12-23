@@ -53,3 +53,15 @@
     </div>
   </div>
 </BottomSheet>
+
+<style>
+  @media (prefers-reduced-motion: no-preference) {
+    .month-cell {
+      transition:
+        background-color var(--dur-fast) var(--ease-out),
+        border-color var(--dur-fast) var(--ease-out),
+        color var(--dur-fast) var(--ease-out),
+        transform var(--dur-fast) var(--ease-out);
+    }
+  }
+</style>

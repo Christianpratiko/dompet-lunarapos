@@ -1,5 +1,8 @@
 <script lang="ts">
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
+  import { fade, fly } from 'svelte/transition';
+  import { flip } from 'svelte/animate';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import { copyPlanToMonth, renamePlanItem, setPlanned, deletePlanItem } from '$lib/stores/budget.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
@@ -35,6 +38,11 @@
   let copying = $state(false);
   let busyCatId = $state<string | null>(null);
   let editKey = $state<string | null>(null);
+
+  const reducedMotion = prefersReducedMotion();
+  const rowIn = { duration: reducedMotion ? 0 : 200, easing: easeAppleOut };
+  const rowOut = { duration: reducedMotion ? 0 : 150, easing: easeAppleOut };
+  const rowFlip = { duration: reducedMotion ? 0 : 220, easing: easeAppleOut };
 
   function startEdit(id: string, field: 'name' | 'amount') {
     if (busyCatId) return;
@@ -108,7 +116,14 @@
     {#each cats as cat (cat.id)}
       {@const editingName = editKey === `${cat.id}:name`}
       {@const editingAmount = editKey === `${cat.id}:amount`}
-      <div class="row" class:busy={busyCatId === cat.id} aria-busy={busyCatId === cat.id}>
+      <div
+        class="row"
+        class:busy={busyCatId === cat.id}
+        aria-busy={busyCatId === cat.id}
+        in:fly={{ y: 4, ...rowIn }}
+        out:fade={rowOut}
+        animate:flip={rowFlip}
+      >
         {#if editingName}
           <input
             class="inline-name"

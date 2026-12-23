@@ -1,3 +1,9 @@
+<script lang="ts">
+  // Inlined so the logo is painted with the splash itself, with no network
+  // request to race on a cold iOS PWA launch.
+  import logo from '$lib/assets/logo.png?inline';
+</script>
+
 <!-- Splash shown while the session check is in flight. -->
 <div class="splash" role="status" aria-busy="true" aria-label="Memuat aplikasi">
   <div class="splash-lockup">
@@ -7,7 +13,7 @@
         <circle class="ring-arc" cx="48" cy="48" r="44" />
       </svg>
       <div class="splash-tile">
-        <img src="/icons/logo.png" alt="" width="40" height="40" aria-hidden="true" />
+        <img src={logo} alt="" width="40" height="40" aria-hidden="true" decoding="sync" />
       </div>
     </div>
     <span class="splash-title">Dompet Lunara</span>

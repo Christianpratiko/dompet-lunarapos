@@ -2,6 +2,7 @@
   import { acceptInvite, createHousehold } from '$lib/stores/budget.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
+  import logo from '$lib/assets/logo.png';
 
   let { onLogout, loggingOut = false }: { onLogout: () => void; loggingOut?: boolean } = $props();
 
@@ -72,7 +73,7 @@
   <div class="onboarding-main">
     <header class="onboarding-head">
       <div class="brand-tile">
-        <img src="/icons/logo.png" alt="" width="40" height="40" aria-hidden="true" />
+        <img src={logo} alt="" width="40" height="40" aria-hidden="true" />
       </div>
       {#if displayName}
         <p class="greeting">Halo, {displayName}</p>

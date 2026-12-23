@@ -199,6 +199,7 @@
   <form id="tx-form" class="sheet-body form-stack" onsubmit={submitAdd} aria-busy={saving || scanning}>
     <section class="ai-scan" aria-label="Isi cepat dengan AI" aria-busy={scanning}>
       <div class="scan-modes" role="group" aria-label="Metode isi cepat">
+        <span class="scan-thumb" aria-hidden="true" style="--scan-index: {scanMode === 'image' ? 0 : 1}"></span>
         <button type="button" class="scan-mode" aria-pressed={scanMode === 'image'} onclick={() => switchMode('image')} disabled={scanning || saving}>Scan Struk</button>
         <button type="button" class="scan-mode" aria-pressed={scanMode === 'text'} onclick={() => switchMode('text')} disabled={scanning || saving}>Tempel Teks</button>
       </div>

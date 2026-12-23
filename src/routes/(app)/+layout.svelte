@@ -7,7 +7,7 @@
   import { network } from '$lib/stores/network.svelte';
   import { signOut } from '$lib/stores/auth.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
-  import { canInstall, promptInstall } from '$lib/stores/pwa.svelte';
+  import { canInstall, hardReload, promptInstall } from '$lib/stores/pwa.svelte';
   import { monthLabel, shiftMonth } from '$lib/money';
   import AppHeader from '$lib/components/AppHeader.svelte';
   import TabBar from '$lib/components/TabBar.svelte';
@@ -43,6 +43,7 @@
   let familyOpen = $state(false);
   let installOpen = $state(false);
   let installBusy = $state(false);
+  let reloading = $state(false);
 
   const data = $derived(budget.state);
   const activeDetail = $derived(data.categories.find((c) => c.id === detailCatId) ?? null);
@@ -54,6 +55,24 @@
   const viewTitle = $derived(tabTitle(page.url.pathname));
   // True while SvelteKit fetches the target route's code chunk (slow links).
   const navBusy = $derived(navigating.to !== null);
+
+  // Keyed view: tab switches enter vertically, month changes slide sideways in
+  // the direction of travel. Computed before DOM updates so the keyed block
+  // mounts with the right entering animation.
+  let viewKey = $state(`${page.url.pathname}|${budget.state.month}`);
+  let viewAnim = $state<'route' | 'next' | 'prev'>('route');
+  let lastPath = page.url.pathname;
+  let lastMonth = budget.state.month;
+
+  $effect.pre(() => {
+    const path = page.url.pathname;
+    const month = data.month;
+    if (path === lastPath && month === lastMonth) return;
+    viewAnim = path !== lastPath ? 'route' : month > lastMonth ? 'next' : 'prev';
+    lastPath = path;
+    lastMonth = month;
+    viewKey = `${path}|${month}`;
+  });
 
   const shell: Shell = $state({
     activeAccountId: null,
@@ -132,6 +151,16 @@
     }
   }
 
+  async function handleReload() {
+    if (reloading) return;
+    reloading = true;
+    try {
+      await hardReload();
+    } finally {
+      reloading = false;
+    }
+  }
+
   function handleHouseholdChanged() {
     shell.activeAccountId = null;
     detailCatId = null;
@@ -196,6 +225,8 @@
         busy={budget.loading}
         showInstall={showInstall}
         onInstall={handleInstall}
+        {reloading}
+        onReload={handleReload}
         onPrev={() => changeMonth(-1)}
         onNext={() => changeMonth(1)}
         onPickMonth={() => (monthOpen = true)}
@@ -224,18 +255,27 @@
           <button type="button" class="primary-btn" onclick={() => retryLoad()}>Coba Lagi</button>
         </div>
       {:else}
-        {#if budget.error}
-          <div class="error-banner" role="alert">
-            <span>Gagal memuat data: {budget.error}</span>
-            <button type="button" onclick={() => retryLoad()} disabled={budget.loading}>Coba lagi</button>
-          </div>
-        {/if}
+        {#key viewKey}
+          <div
+            class="view-stage"
+            class:route-in={viewAnim === 'route'}
+            class:month-next={viewAnim === 'next'}
+            class:month-prev={viewAnim === 'prev'}
+          >
+            {#if budget.error}
+              <div class="error-banner" role="alert">
+                <span>Gagal memuat data: {budget.error}</span>
+                <button type="button" onclick={() => retryLoad()} disabled={budget.loading}>Coba lagi</button>
+              </div>
+            {/if}
 
-        {#if !data.household}
-          <OnboardingView onLogout={handleLogout} loggingOut={shell.loggingOut} />
-        {:else}
-          {@render children()}
-        {/if}
+            {#if !data.household}
+              <OnboardingView onLogout={handleLogout} loggingOut={shell.loggingOut} />
+            {:else}
+              {@render children()}
+            {/if}
+          </div>
+        {/key}
       {/if}
     </main>
 

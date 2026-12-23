@@ -10,6 +10,7 @@
     gap: 10px;
   }
   .tabbar {
+    position: relative;
     flex: 1;
     height: 54px;
     border-radius: var(--radius-pill);
@@ -23,7 +24,19 @@
     grid-template-columns: repeat(3, 1fr);
     align-items: center;
   }
+  .tab-indicator {
+    position: absolute;
+    top: 50%;
+    left: 0;
+    width: calc((100% - 16px) / 3);
+    height: 40px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--fg) 5%, transparent);
+    pointer-events: none;
+  }
   .tabbar a {
+    position: relative;
+    z-index: 1;
     border: 0;
     background: transparent;
     color: var(--meta);
@@ -56,4 +69,14 @@
     box-shadow: var(--elev-float);
   }
   .fab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+  @media (prefers-reduced-motion: no-preference) {
+    .tab-indicator { transition: transform var(--dur-med) var(--ease-out); }
+    .tabbar a:not(:disabled) {
+      transition:
+        color var(--dur-fast) var(--ease-out),
+        transform var(--dur-fast) var(--ease-out);
+    }
+    .tabbar a svg { transition: transform var(--dur-fast) var(--ease-out); }
+    .tabbar a.active svg { transform: scale(1.04); }
+  }
 

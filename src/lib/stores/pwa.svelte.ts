@@ -44,6 +44,25 @@ export function canInstall(): boolean {
   return !pwa.installed && !pwa.standalone;
 }
 
+/** Drop the app shell cache and any service worker, then reload from the network. */
+export async function hardReload(): Promise<void> {
+  try {
+    const registrations = (await navigator.serviceWorker?.getRegistrations()) ?? [];
+    await Promise.all(registrations.map((r) => r.unregister()));
+  } catch {
+    // Reload still re-fetches the shell even if cleanup fails.
+  }
+  try {
+    if (typeof caches !== 'undefined') {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+  } catch {
+    // Ignore; the reload below is the actual recovery path.
+  }
+  window.location.reload();
+}
+
 export async function promptInstall(): Promise<InstallOutcome> {
   const event = deferredPrompt;
   if (!event) return 'instructions';

@@ -1,5 +1,8 @@
 <script lang="ts">
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
+  import { fade, fly } from 'svelte/transition';
+  import { flip } from 'svelte/animate';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import { removeTransaction, setDefaultAccount } from '$lib/stores/budget.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
@@ -30,8 +33,80 @@
   const isDefault = $derived(!!activeAccount && activeAccount.id === data.defaultAccountId);
   let savingDefault = $state(false);
 
+  const reducedMotion = prefersReducedMotion();
+  const rowIn = { duration: reducedMotion ? 0 : 200, easing: easeAppleOut };
+  const rowOut = { duration: reducedMotion ? 0 : 150, easing: easeAppleOut };
+  const rowFlip = { duration: reducedMotion ? 0 : 220, easing: easeAppleOut };
+
+  // One account card per page: the track snaps a full-width card into the
+  // view's padding box, so a slide lands edge to edge.
+  let track = $state<HTMLElement>();
+  let slide = $state(0);
+
   function selectAccount(id: string) {
     activeId = id;
+  }
+
+  function alignSlide(node: HTMLElement, index: number, behavior: ScrollBehavior = 'auto') {
+    const card = node.children[index] as HTMLElement | undefined;
+    if (card) node.scrollTo({ left: card.offsetLeft, behavior });
+  }
+
+  /** Index of the card the track is snapped to (nearest to its left edge). */
+  function syncSlide(node: HTMLElement) {
+    const left = node.getBoundingClientRect().left;
+    let nearest = 0;
+    let best = Infinity;
+    for (let i = 0; i < node.children.length; i++) {
+      const distance = Math.abs((node.children[i] as HTMLElement).getBoundingClientRect().left - left);
+      if (distance < best) {
+        best = distance;
+        nearest = i;
+      }
+    }
+    slide = nearest;
+  }
+
+  function showAccount(index: number) {
+    if (!track) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    alignSlide(track, index, reduce ? 'auto' : 'smooth');
+  }
+
+  /** Track behaviour: open on the selected account, keep the dots in sync, and
+   *  select the card a swipe settles on. */
+  function slides(node: HTMLElement) {
+    const selected = [...node.children].findIndex((el) => el.classList.contains('active'));
+    if (selected > 0) alignSlide(node, selected);
+    syncSlide(node);
+
+    let settle = 0;
+    const land = () => {
+      syncSlide(node);
+      const id = (node.children[slide] as HTMLElement | undefined)?.dataset.accountId;
+      if (id && id !== activeId) activeId = id;
+    };
+    const onScroll = () => {
+      syncSlide(node);
+      window.clearTimeout(settle);
+      settle = window.setTimeout(land, 140);
+    };
+    const resize = new ResizeObserver(() => {
+      if (slide > 0) alignSlide(node, slide);
+      syncSlide(node);
+    });
+    node.addEventListener('scroll', onScroll, { passive: true });
+    node.addEventListener('scrollend', land);
+    resize.observe(node);
+
+    return {
+      destroy() {
+        node.removeEventListener('scroll', onScroll);
+        node.removeEventListener('scrollend', land);
+        resize.disconnect();
+        window.clearTimeout(settle);
+      }
+    };
   }
 
   async function makeDefault(accountId: string) {
@@ -67,12 +142,12 @@
       <button type="button" class="primary-btn" onclick={onOpenAccount}>+ Buat Rekening</button>
     </div>
   {:else}
-    <div class="acct-carousel">
+    <div class="acct-carousel" bind:this={track} use:slides>
       {#each data.accounts as a (a.id)}
         {@const stats = accountStats(data, a)}
         {@const status = budgetStatus(stats.planned, stats.actual)}
         {@const pct = stats.planned > 0 ? Math.min(100, Math.round((stats.actual / stats.planned) * 100)) : 0}
-        <button type="button" class="acct-card" class:active={activeAccount?.id === a.id} onclick={() => selectAccount(a.id)}>
+        <button type="button" class="acct-card" data-account-id={a.id} class:active={activeAccount?.id === a.id} onclick={() => selectAccount(a.id)}>
           <span class="acct-top">
             <span class="acct-name">
               {a.name}
@@ -103,6 +178,21 @@
       {/each}
     </div>
 
+    {#if data.accounts.length > 1}
+      <div class="acct-dots">
+        {#each data.accounts as a, i (a.id)}
+          <button
+            type="button"
+            class="acct-dot"
+            class:active={i === slide}
+            aria-label="Tampilkan {a.name}"
+            aria-current={i === slide ? 'true' : undefined}
+            onclick={() => showAccount(i)}
+          ></button>
+        {/each}
+      </div>
+    {/if}
+
     {#if activeAccount}
       {@const a = activeAccount}
       {@const stats = accountStats(data, a)}
@@ -123,7 +213,12 @@
         </div>
         <div class="list-card">
           {#each history as tx (tx.id)}
-            <div class="row">
+            <div
+              class="row"
+              in:fly={{ y: 4, ...rowIn }}
+              out:fade={rowOut}
+              animate:flip={rowFlip}
+            >
               <div class="row-main">
                 <span class="row-title">{tx.note ?? 'Pengeluaran'}</span>
                 <span class="log-meta">
