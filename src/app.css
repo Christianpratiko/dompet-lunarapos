@@ -113,6 +113,17 @@ a:hover { text-decoration: underline; }
 
 button, input, select, textarea { font: inherit; color: inherit; }
 
+/* iOS Safari auto-zooms the page when focusing a form control whose
+   computed font-size is below 16px. Keep controls at 1rem on touch devices.
+   The :not() chain raises specificity above component rules so it wins. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
 button { cursor: pointer; }
 
 @media (prefers-reduced-motion: no-preference) {

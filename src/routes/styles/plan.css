@@ -32,6 +32,37 @@
   }
   .inline-name:focus { color: var(--accent); }
   .inline-name:disabled { color: var(--meta); }
+  /* Resting state is plain text; the field appears only while editing. */
+  .inline-name.as-text,
+  .inline-amount.as-text {
+    display: block;
+    height: auto;
+    width: auto;
+    border: 0;
+    background: transparent;
+    padding: 4px 0;
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    text-align: left;
+    color: var(--fg);
+    cursor: pointer;
+  }
+  .inline-name.as-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .inline-amount.as-text {
+    width: auto;
+    min-width: 96px;
+    padding: 5px 8px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    text-decoration: underline dotted color-mix(in srgb, var(--fg) 28%, transparent);
+    text-underline-offset: 3px;
+  }
+  .inline-name.as-text:active,
+  .inline-amount.as-text:active { color: var(--accent); }
+  .inline-name.as-text:disabled,
+  .inline-amount.as-text:disabled { color: var(--meta); cursor: default; }
   .amount-edit { display: flex; align-items: center; gap: 6px; flex: none; }
   .rp-mini { font-size: 0.6875rem; color: var(--meta); }
   .inline-amount {
@@ -47,8 +78,8 @@
     outline: none;
   }
   .inline-amount:focus { box-shadow: var(--focus-ring); }
-  .inline-amount.green { color: var(--success); }
-  .inline-amount.blue { color: var(--accent); }
+  .inline-amount.green, .inline-amount.as-text.green { color: var(--success); }
+  .inline-amount.blue, .inline-amount.as-text.blue { color: var(--accent); }
 
   .account-card {
     display: flex;

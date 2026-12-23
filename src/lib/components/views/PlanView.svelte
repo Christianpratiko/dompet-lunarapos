@@ -34,6 +34,17 @@
   const initial = $derived((auth.user?.name ?? auth.user?.email ?? '?').slice(0, 1).toUpperCase());
   let copying = $state(false);
   let busyCatId = $state<string | null>(null);
+  let editKey = $state<string | null>(null);
+
+  function startEdit(id: string, field: 'name' | 'amount') {
+    if (busyCatId) return;
+    editKey = `${id}:${field}`;
+  }
+
+  function focusOnMount(node: HTMLInputElement) {
+    node.focus();
+    node.select();
+  }
 
   async function copyPlanToNextMonth() {
     if (copying) return;
@@ -49,19 +60,15 @@
     }
   }
 
-  async function onRename(cat: Category, e: Event) {
-    const el = e.currentTarget as HTMLInputElement;
+  async function commitRename(cat: Category, el: HTMLInputElement) {
+    editKey = null;
     const value = el.value.trim();
-    if (!value || value === cat.name) {
-      el.value = cat.name;
-      return;
-    }
+    if (!value || value === cat.name) return;
     if (busyCatId) return;
     busyCatId = cat.id;
     try {
       await renamePlanItem(cat.id, value);
     } catch (err) {
-      el.value = cat.name;
       showToast(err instanceof Error ? err.message : 'Gagal mengubah nama pos.', 'error');
     } finally {
       busyCatId = null;
@@ -96,6 +103,71 @@
 
 </script>
 
+{#snippet planList(cats: Category[], group: CategoryGroup, tone: 'green' | 'blue', emptyText: string)}
+  <div class="list-card editor-card">
+    {#each cats as cat (cat.id)}
+      {@const editingName = editKey === `${cat.id}:name`}
+      {@const editingAmount = editKey === `${cat.id}:amount`}
+      <div class="row" class:busy={busyCatId === cat.id} aria-busy={busyCatId === cat.id}>
+        {#if editingName}
+          <input
+            class="inline-name"
+            value={cat.name}
+            aria-label="Nama pos"
+            use:focusOnMount
+            onkeydown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+              else if (e.key === 'Escape') { e.preventDefault(); e.currentTarget.value = cat.name; e.currentTarget.blur(); }
+            }}
+            onblur={(e) => commitRename(cat, e.currentTarget)}
+            disabled={busyCatId !== null}
+          />
+        {:else}
+          <button
+            type="button"
+            class="inline-name as-text"
+            aria-label="Ubah nama {cat.name}"
+            onclick={() => startEdit(cat.id, 'name')}
+            disabled={busyCatId !== null}
+          >{cat.name}</button>
+        {/if}
+        <div class="amount-edit">
+          <span class="rp-mini">Rp</span>
+          {#if editingAmount}
+            <input
+              class="inline-amount {tone}"
+              type="text"
+              inputmode="numeric"
+              aria-label="Rencana {cat.name}"
+              use:focusOnMount
+              use:amountInput={{
+                value: String(cat.planned),
+                onblur: (v, el) => {
+                  editKey = null;
+                  onPlannedChange(cat, v, el);
+                },
+                zeroOnEmpty: true
+              }}
+              disabled={busyCatId !== null}
+            />
+          {:else}
+            <button
+              type="button"
+              class="inline-amount as-text {tone}"
+              aria-label="Ubah rencana {cat.name}"
+              onclick={() => startEdit(cat.id, 'amount')}
+              disabled={busyCatId !== null}
+            >{formatNumber(cat.planned)}</button>
+          {/if}
+          <button type="button" class="x-btn" aria-label="Hapus {cat.name}" onclick={() => removePlanItem(group, cat)} disabled={busyCatId !== null}>✕</button>
+        </div>
+      </div>
+    {:else}
+      <div class="empty-row">{emptyText}</div>
+    {/each}
+  </div>
+{/snippet}
+
 <section class="view">
   <div class="zero-card">
     <div>
@@ -121,20 +193,7 @@
       </div>
       <button type="button" class="soft-link-btn blue" onclick={() => onOpenPlanItem('income')}>+ Tambah</button>
     </div>
-    <div class="list-card editor-card">
-      {#each incomes as cat (cat.id)}
-        <div class="row" class:busy={busyCatId === cat.id} aria-busy={busyCatId === cat.id}>
-          <input class="inline-name" value={cat.name} aria-label="Nama pos pemasukan" onchange={(e) => onRename(cat, e)} disabled={busyCatId !== null} />
-          <div class="amount-edit">
-            <span class="rp-mini">Rp</span>
-            <input class="inline-amount green" type="text" inputmode="numeric" aria-label="Rencana {cat.name}" use:amountInput={{ value: String(cat.planned), onblur: (v, el) => onPlannedChange(cat, v, el), zeroOnEmpty: true }} disabled={busyCatId !== null} />
-            <button type="button" class="x-btn" aria-label="Hapus {cat.name}" onclick={() => removePlanItem('income', cat)} disabled={busyCatId !== null}>✕</button>
-          </div>
-        </div>
-      {:else}
-        <div class="empty-row">Belum ada pemasukan.</div>
-      {/each}
-    </div>
+    {@render planList(incomes, 'income', 'green', 'Belum ada pemasukan.')}
   </div>
 
   <div class="section">
@@ -145,20 +204,7 @@
       </div>
       <button type="button" class="soft-link-btn blue" onclick={() => onOpenPlanItem('fixed')}>+ Tambah</button>
     </div>
-    <div class="list-card editor-card">
-      {#each fixedExpenses as cat (cat.id)}
-        <div class="row" class:busy={busyCatId === cat.id} aria-busy={busyCatId === cat.id}>
-          <input class="inline-name" value={cat.name} aria-label="Nama pos pengeluaran tetap" onchange={(e) => onRename(cat, e)} disabled={busyCatId !== null} />
-          <div class="amount-edit">
-            <span class="rp-mini">Rp</span>
-            <input class="inline-amount blue" type="text" inputmode="numeric" aria-label="Rencana {cat.name}" use:amountInput={{ value: String(cat.planned), onblur: (v, el) => onPlannedChange(cat, v, el), zeroOnEmpty: true }} disabled={busyCatId !== null} />
-            <button type="button" class="x-btn" aria-label="Hapus {cat.name}" onclick={() => removePlanItem('fixed', cat)} disabled={busyCatId !== null}>✕</button>
-          </div>
-        </div>
-      {:else}
-        <div class="empty-row">Belum ada pengeluaran tetap.</div>
-      {/each}
-    </div>
+    {@render planList(fixedExpenses, 'fixed', 'blue', 'Belum ada pengeluaran tetap.')}
   </div>
 
   <div class="section">
@@ -169,20 +215,7 @@
       </div>
       <button type="button" class="soft-link-btn blue" onclick={() => onOpenPlanItem('variable')}>+ Tambah</button>
     </div>
-    <div class="list-card editor-card">
-      {#each variableExpenses as cat (cat.id)}
-        <div class="row" class:busy={busyCatId === cat.id} aria-busy={busyCatId === cat.id}>
-          <input class="inline-name" value={cat.name} aria-label="Nama pos pengeluaran harian" onchange={(e) => onRename(cat, e)} disabled={busyCatId !== null} />
-          <div class="amount-edit">
-            <span class="rp-mini">Rp</span>
-            <input class="inline-amount blue" type="text" inputmode="numeric" aria-label="Rencana {cat.name}" use:amountInput={{ value: String(cat.planned), onblur: (v, el) => onPlannedChange(cat, v, el), zeroOnEmpty: true }} disabled={busyCatId !== null} />
-            <button type="button" class="x-btn" aria-label="Hapus {cat.name}" onclick={() => removePlanItem('variable', cat)} disabled={busyCatId !== null}>✕</button>
-          </div>
-        </div>
-      {:else}
-        <div class="empty-row">Belum ada pengeluaran harian.</div>
-      {/each}
-    </div>
+    {@render planList(variableExpenses, 'variable', 'blue', 'Belum ada pengeluaran harian.')}
   </div>
 
   <div class="section">

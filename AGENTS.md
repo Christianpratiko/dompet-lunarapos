@@ -1,186 +1,145 @@
 # AGENTS.md
 
-Panduan untuk agen coding yang bekerja di repo ini. Bahasa UI: Indonesia.
-Kode dan komentar: Inggris.
+Panduan agen coding di repo ini. Bahasa UI: Indonesia. Kode dan komentar: Inggris.
 
 > **Baca `DESIGN.md` sebelum mengubah tampilan apa pun.** Itu sumber kebenaran
-> untuk warna, tipografi, spacing, radius, elevasi, dan komponen. Aturan visual
-> di bawah hanya ringkasannya; jika bertentangan, `DESIGN.md` yang menang.
+> untuk warna, tipografi, spacing, radius, elevasi, dan komponen.
 
 ## What this is
 
-`Dompet Keluarga` — budget PWA for a household: monthly envelopes
-(income / fixed / variable), fast transaction entry, and per-category planned
-amounts.
+`Dompet Keluarga` — budget PWA keluarga: amplop bulanan (income / fixed /
+variable), input transaksi cepat, rencana per kategori.
 
 - Frontend: SvelteKit + Svelte 5 runes, TypeScript, static adapter (SPA).
-- API: Express + `pg` in `server/`, serves the built SPA too.
-- DB: external Postgres via `DATABASE_URL` (Aiven, TLS verified with the
-  project CA in `server/certs/aiven-ca.pem`). Every user belongs to at most one
-  household (create one or join via invite); all budget data is scoped by
-  `household_id` and shared with household members.
+- API: Express + `pg` di `server/`, juga menyajikan SPA hasil build.
+- DB: Postgres eksternal via `DATABASE_URL` (Aiven, TLS + CA
+  `server/certs/aiven-ca.pem`). User maksimal di satu household; semua data
+  di-scope oleh `household_id`.
 
 ## Commands
 
-Run from the repo root.
+Run dari root repo.
 
 | Command | Purpose |
 |---|---|
 | `npm run check` | `svelte-kit sync` + `svelte-check` (types, a11y) |
-| `npm run build` | static build into `build/` |
+| `npm run build` | static build ke `build/` |
 | `npm run dev` | Vite dev server |
-| `npm run preview` | serve the production build |
-|`docker compose up -d --build`|app stack on :3000, connecting to the DB in `.env`|
+| `npm run preview` | serve build produksi |
+| `docker compose up -d --build` | stack app di :3000 pakai DB di `.env` |
 
-Run `npm run check` and `npm run build` after any change. There is no test
-suite; verify behavior by running the app (or `npm run preview`) and
-exercising the page.
+Setelah setiap perubahan: `npm run check`, `npm run build`, dan rebuild stack
+(`docker compose up -d --build`) agar staging sama dengan kode. Tidak ada test
+suite; user yang mengetes UI manual. Jangan buka browser untuk verifikasi UI —
+fokus coding dan static check.
 
-Every commit is pushed to `origin` right away: `.githooks/post-commit` runs
-`git push origin <branch>` after each commit (enable it once per clone with
-`git config core.hooksPath .githooks`). Do not leave commits local.
-
-This machine doubles as development and staging: after every change, rebuild
-the running stack so staging matches the code:
-
-```bash
-docker compose up -d --build
-```
-
-Then smoke-test `http://localhost:3000/`. Do not leave the container running
-an older image than the working tree.
+Setiap commit langsung di-push ke `origin` (`.githooks/post-commit`; aktifkan
+sekali dengan `git config core.hooksPath .githooks`). Jangan biarkan commit
+tertahan lokal.
 
 ## Layout
 
-| Path | Contents |
+| Path | Isi |
 |---|---|
-| `src/app.css` | Design tokens + global primitives. All styling starts here. |
-| `src/routes/+layout.svelte` | Auth gate only (login vs app). |
-| `src/routes/+page.svelte` | Thin composition root: tab state, open sheets, view wiring. |
-| `src/routes/styles/` | Styles for the app shell and components, split by surface (`index.css` imports them; imported by `+page.svelte`). |
-| `src/routes/login/` | Google / dummy sign-in page. |
-| `src/routes/invite/[token]/` | Accept a one-time household invite link. |
-| `src/lib/types.ts` | Domain types. |
-| `src/lib/budget.ts` | Pure money math: plan summary, category actuals, category progress, account stats. |
-| `src/lib/image.ts` | Downscales a picked receipt image to a JPEG data URL for the AI scan. |
-| `src/lib/amountInput.ts` | Amount input formatter/parser action. |
-| `src/lib/money.ts` | IDR formatting/parsing, dates, month math. |
-| `src/lib/stores/budget.svelte.ts` | Client state (runes) + API actions. |
-| `src/lib/stores/{toast,confirm,auth,network,pwa}.svelte.ts` | Cross-cutting UI state (toast, delete confirm, session, pending requests, install prompt). |
-| `src/lib/api.ts` | Typed wrapper over the HTTP API. |
-| `src/lib/components/AppHeader.svelte`, `TabBar.svelte`, `Toast.svelte`, `BottomSheet.svelte`, `ConfirmSheet.svelte` | Shell and shared UI. |
-| `src/lib/components/views/` | HomeView, AccountsView, PlanView, OnboardingView. |
-| `src/lib/components/sheets/` | One component per bottom sheet (add tx + AI scan, detail, plan item, account, account edit, fixed actual, month picker, family/invite, install). |
-| `server/index.mjs` | Bootstrap only: mount routers, static, fallback, start. |
-| `server/db.mjs`, `server/auth.mjs` | Pool/queries helpers (incl. `ensureBudgetMonth`, `upsertBudgetLine`) and auth/session helpers. |
-| `server/households.mjs` | Household membership helpers, `requireHousehold`, household/invite routes. |
+| `src/app.css` | Design tokens + global primitives. |
+| `src/routes/+layout.svelte` | Auth gate (login vs app). |
+| `src/routes/+page.svelte` | Composition root: tab, sheet, view. |
+| `src/routes/styles/` | Style per surface (`index.css` mengimpor semuanya). |
+| `src/routes/login/`, `src/routes/invite/[token]/` | Login, terima undangan. |
+| `src/lib/types.ts`, `budget.ts`, `money.ts` | Tipe domain, math uang murni, format IDR/tanggal/bulan. |
+| `src/lib/image.ts`, `amountInput.ts` | Kompres foto struk; formatter input nominal. |
+| `src/lib/stores/*.svelte.ts` | State klien (budget, toast, confirm, auth, network, pwa). |
+| `src/lib/api.ts` | Wrapper HTTP API bertipe. |
+| `src/lib/components/` | Shell + shared (`AppHeader`, `TabBar`, `Toast`, `BottomSheet`, `ConfirmSheet`), `views/` (Home, Accounts, Plan, Onboarding), `sheets/` (satu komponen per bottom sheet). |
+| `server/index.mjs` | Bootstrap: mount router, static, fallback, start. |
+| `server/db.mjs`, `auth.mjs` | Query helpers (termasuk `ensureBudgetMonth`, `upsertBudgetLine`) dan auth/session. |
+| `server/households.mjs` | Membership, `requireHousehold`, route household/invite. |
 | `server/routes/` | `auth.mjs`, `state.mjs`, `plan.mjs`, `accounts.mjs`, `ai.mjs`. |
-| `server/schema.sql` | Live schema, applied on every boot (idempotent). |
-| `server/seed.mjs` | Ensures each household has a default `Tunai` account. |
-| `ocr/` | PaddleOCR HTTP service (`POST /ocr`, `GET /health`) used by the AI receipt scan. |
+| `server/schema.sql`, `seed.mjs` | Schema idempotent tiap boot; seed akun default `Tunai`. |
+| `ocr/` | Service PaddleOCR (`POST /ocr`, `GET /health`) untuk scan struk AI. |
 
-## Money invariants (do not break)
+## Money invariants (jangan dilanggar)
 
-- Every transaction is an **expense**. Income is a plan category (`group_kind
-  = 'income'`) carrying a planned amount, never a transaction. Transfers and
-  savings are not modelled; retired rows are soft-deleted by the migration.
-- Actuals are always aggregated from transactions, never typed in by hand.
-  Fixed-line "terbayar" is stored as a single expense transaction replaced via
-  `PATCH /api/categories/:id/actual`; account actuals are aggregated from
-  transaction amounts on that account.
-- Delete is a soft delete (`deleted_at`); other devices must be able to observe it.
-- `client_id` is unique per household transaction: an offline retry can
-  never double-count money. POST is idempotent on `(household_id, client_id)`.
-- Account balance is month-scoped: negative sum of that month's expenses on
-  the account. There is no opening balance or carry-over.
+- Semua transaksi adalah **expense**. Income adalah kategori rencana
+  (`group_kind = 'income'`) dengan planned amount, bukan transaksi. Transfer
+  dan tabungan tidak dimodelkan; baris lama di-soft-delete oleh migrasi.
+- Actuals selalu agregasi transaksi, tidak pernah diketik manual. "Terbayar"
+  fixed-line = satu transaksi expense yang diganti via
+  `PATCH /api/categories/:id/actual`; actual akun = agregasi transaksi akun itu.
+- Delete = soft delete (`deleted_at`); device lain harus bisa melihatnya.
+- `client_id` unik per household transaksi; POST idempoten pada
+  `(household_id, client_id)` sehingga retry offline tidak double-count.
+- Saldo akun per bulan: negatif dari total expense bulan itu pada akun.
+  Tidak ada opening balance atau carry-over.
 
 ## Conventions
 
-- Money math lives in `src/lib/budget.ts` as pure functions; components only
-  render. Don't recompute totals inside markup.
-- Never hardcode colors, spacing, or radii in components: use the tokens from
-  `src/app.css` (`--fg`, `--surface-warm`, `--radius-lg`, `--space-4`, …).
-  Every visual decision must follow `DESIGN.md` (Apple-inspired system:
-  neutral triad, one blue accent, capsule geometry, restrained depth).
-- Status colors (`--success`, `--warning`, `--danger`) are scoped to budget
-  state only and always paired with text, never used as decoration or accents.
-- Mobile-first. The revamp uses a centered 393px device shell; on
-  `@media (min-width: 640px)` it becomes a rounded phone frame on the stage
-  background. Tabs live in the floating bottom bar (Ringkasan / Kantong /
-  Rencana) plus the blue + button for transactions.
-- Keep the app generic. Do not reintroduce a specific person, household, or
-  child's name into routes, labels, or seed data.
-- Use semantic HTML and keep a11y: labels for inputs, `aria-current` on the
-  active nav link, `role="progressbar"` with values on budget bars.
-- Use tabular numerals (`.money` class) for any aligned amount.
+- Money math di `src/lib/budget.ts` sebagai fungsi murni; komponen hanya render.
+- Jangan hardcode warna/spacing/radius: pakai token `src/app.css` (`--fg`,
+  `--surface-warm`, `--radius-lg`, `--space-4`, …) sesuai `DESIGN.md`.
+- Warna status (`--success`, `--warning`, `--danger`) hanya untuk state budget
+  dan selalu ditemani teks, bukan dekorasi/aksen.
+- Mobile-first: shell 393px; `@media (min-width: 640px)` jadi bingkai ponsel di
+  atas stage. Tab di bottom bar (Ringkasan / Kantong / Rencana) + tombol + biru.
+- Jaga app generik: jangan masukkan nama orang/keluarga/anak ke route, label,
+  atau seed.
+- HTML semantik + a11y: label input, `aria-current` nav aktif,
+  `role="progressbar"` + value di bar budget. Angka sejajar pakai `.money`.
 
 ## Gotchas
 
-- `server/seed.mjs` only ensures each household has a default account (`Tunai`);
-  it does not seed demo categories or plan lines, so a fresh household starts
-  empty.
-- Household data isolation: every data route uses `requireHousehold(pool)` and
-  filters/writes by `req.household.id`. Never query `accounts`, `categories`,
-  `transactions`, or `budget_months` without the household scope. Child rows
-  (`budget_lines`, `account_budgets`) are scoped through their parent and
-  validated explicitly on write.
-- Single-family rule: `household_members` has a unique index on `user_id`, so a
-  user is either owner (created) or member (joined) of exactly one household at
-  a time, never multiple. New logins get no household automatically:
-  `GET /api/state` returns `{ household: null, ... }`, the UI shows onboarding,
-  and data writes return 409 `no_household` until the user creates or joins.
-  `POST /api/households` creates + `Tunai` account and is blocked with 409
-  `already_in_household` if the user already belongs somewhere.
-  `GET /api/households` returns the single household (or empty list);
-  `PATCH /api/households/:id` renames; there is no household switching.
-  Invites are one-time links valid 7 days; `GET /api/invites/:token` is public
-  preview; `POST /api/invites/:token/accept` joins as member only when the user
-  has no household (409 `already_in_household` otherwise, invite not consumed).
-  Owners remove members via `DELETE /api/households/:id/members/:userId`;
-  members leave via `POST /api/households/:id/leave` and return to onboarding.
-  An owner leaving promotes the earliest other member; a sole owner cannot
-  leave (409). Owners can permanently delete the household and all scoped data
-  via `DELETE /api/households/:id` (cascades; every member's active household
-  becomes null, sending them back to onboarding to create or join another).
-- `server/schema.sql` migrates old databases: unscoped single-household rows
-  move into one legacy household, extra memberships are deduped to the active
-  household, and empty orphan households are removed. Do not drop that
-  migration path while old deployments may exist.
-- Plan lines and account envelopes are per month: `budget_lines` (per category,
-  `planned`) and `account_budgets` (per account, `allocation`) join through
-  `budget_months`. `GET /api/state?month=YYYY-MM` returns month-scoped
-  transactions, planned lines, and account allocations.
-- Retired tables and columns (`kantongs`, `kantong_logs`, `kantong_budgets`,
+- `seed.mjs` hanya memastikan akun default `Tunai`; household baru mulai kosong.
+- Isolasi data: semua route data pakai `requireHousehold(pool)` dan filter/tulis
+  dengan `req.household.id`. Jangan query `accounts`, `categories`,
+  `transactions`, `budget_months` tanpa scope household. Child rows
+  (`budget_lines`, `account_budgets`) di-scope via parent dan divalidasi saat write.
+- Single-family: unique index `household_members.user_id` — user hanya owner
+  atau member dari tepat satu household. Login baru tanpa household:
+  `GET /api/state` → `{ household: null }`, UI onboarding, write → 409
+  `no_household`. `POST /api/households` membuat household + akun `Tunai`
+  (409 `already_in_household` jika sudah punya). `GET /api/households` mengembalikan
+  household tunggal (atau list kosong); `PATCH /api/households/:id` rename;
+  tidak ada switching household. Invite one-time 7 hari; `GET /api/invites/:token`
+  publik; `POST /api/invites/:token/accept` hanya jika belum punya household
+  (409 `already_in_household`, invite tidak hangus). Owner hapus member via
+  `DELETE /api/households/:id/members/:userId`; member keluar via
+  `POST /api/households/:id/leave`. Owner keluar → member paling awal dipromosikan;
+  owner tunggal tidak bisa keluar (409). Owner bisa hapus permanen household +
+  semua data via `DELETE /api/households/:id` (cascade; semua member kembali ke
+  onboarding).
+- `server/schema.sql` memigrasikan DB lama (baris unscoped → legacy household,
+  membership ganda didedupe, orphan household kosong dihapus). Jangan hapus jalur
+  migrasi ini selama deployment lama masih ada.
+- Plan lines & account envelopes per bulan: `budget_lines` (per kategori,
+  `planned`) dan `account_budgets` (per akun, `allocation`) join lewat
+  `budget_months`. `GET /api/state?month=YYYY-MM` mengembalikan data per bulan.
+- Tabel/kolom retired (`kantongs`, `kantong_logs`, `kantong_budgets`,
   `item_templates`, `budget_lines.rollover`, `transactions.item_template_id`,
   `transactions.qty`, `transactions.unit_price`, `budget_months.status`,
   `v_month_spend`, `transactions.kind`, `transactions.counter_account_id`,
   `transactions.created_by`, `households.currency`, `households.created_by`,
-  `accounts.opening_balance`) are dropped by the cleanup block at the end of
-  `server/schema.sql`. They are no longer written or read.
-- `POST /api/ai/receipt` is rate limited per user in memory
-  (`AI_RATE_LIMIT_MAX` default 10 per `AI_RATE_LIMIT_WINDOW_MS` default 60000
-  ms; 429 `rate_limited`). The OCR service is `OCR_URL` (default
-  `http://ocr:8000`); AI provider is OpenAI-compatible via `AI_API_KEY`,
-  `AI_MODEL`, `AI_BASE_URL`.
-- The app is fully client-rendered (`ssr = false`, `prerender = true`); `express`
-  serves `public/index.html` as the SPA fallback for non-API routes.
-- `DATABASE_URL` is required by the server and docker compose; `PORT` defaults
-  to 3000. Remote Postgres uses `sslmode=verify-full` plus
-  `sslrootcert=server/certs/aiven-ca.pem`.
-- Sign-in is Google-only via server-side OAuth authorization-code redirect
-  flow with PKCE: `/api/auth/google/start` redirects to Google and Google
-  returns to `/auth/google/callback`. Set `GOOGLE_CLIENT_ID` and
-  `GOOGLE_CLIENT_SECRET` in `.env` (see `.env.example`); the redirect URI is
-  derived from the request origin (or `GOOGLE_REDIRECT_URI`) and must exactly
-  match an Authorized redirect URI in the Google Cloud console (staging:
-  `https://dompet-staging.lunara-pos.web.id/auth/google/callback`). Without
-  Google credentials the login page falls back to dummy sign-in; with only one
-  credential set it shows a configuration hint. Set `COOKIE_SECURE=1` behind
-  HTTPS (already automatic when `x-forwarded-proto: https`).
-- `docker compose` reads the repo `.env`; the staging origin must be listed in
-  the OAuth client's authorized JavaScript origins if browser-side Google APIs
-  are used.
-- Every `/api/*` data route requires a session cookie and household membership
-  (`requireUser` / `requireHousehold`); only `/api/health`, `/api/auth/*`,
-  `/auth/google/callback`, and `GET /api/invites/:token` are open.
-- `docker-compose.yml` binds port 3000 on the host and has no bundled Postgres.
+  `accounts.opening_balance`) di-drop di blok cleanup akhir `schema.sql`; jangan
+  ditulis/dibaca lagi.
+- `POST /api/ai/receipt` rate-limited per user in-memory (`AI_RATE_LIMIT_MAX`
+  default 10 per `AI_RATE_LIMIT_WINDOW_MS` default 60000 ms; 429
+  `rate_limited`). OCR: `OCR_URL` (default `http://ocr:8000`). AI provider
+  OpenAI-compatible via `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL`.
+- App client-rendered penuh (`ssr = false`, `prerender = true`); express
+  menyajikan `public/index.html` sebagai fallback SPA.
+- `DATABASE_URL` wajib; `PORT` default 3000. Postgres remote pakai
+  `sslmode=verify-full` + `sslrootcert=server/certs/aiven-ca.pem`.
+- Login Google-only, OAuth authorization-code + PKCE:
+  `/api/auth/google/start` → Google → `/auth/google/callback`. Set
+  `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` di `.env` (lihat `.env.example`);
+  redirect URI dari origin request (atau `GOOGLE_REDIRECT_URI`) harus sama persis
+  dengan Authorized redirect URI di Google Cloud (staging:
+  `https://dompet-staging.lunara-pos.web.id/auth/google/callback`). Tanpa
+  kredensial Google, login fallback ke dummy; dengan satu kredensial saja muncul
+  hint konfigurasi. Set `COOKIE_SECURE=1` di belakang HTTPS (otomatis jika
+  `x-forwarded-proto: https`).
+- `docker compose` membaca `.env` repo; origin staging harus ada di authorized
+  JavaScript origins OAuth client jika memakai Google API sisi browser.
+- Semua `/api/*` data route wajib session cookie + membership (`requireUser` /
+  `requireHousehold`); hanya `/api/health`, `/api/auth/*`,
+  `/auth/google/callback`, dan `GET /api/invites/:token` yang terbuka.
+- `docker-compose.yml` bind port 3000 host, tanpa Postgres bawaan.
