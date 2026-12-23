@@ -2,40 +2,6 @@
 
 create extension if not exists pgcrypto;
 
--- Legacy tables from the retired kantong model. They must stay in place until
--- every deployment has migrated their rows into accounts (see the migration at
--- the end of this file), so they are declared empty here and never written.
-create table if not exists kantongs (
-  id uuid primary key default gen_random_uuid(),
-  household_id uuid references households(id) on delete cascade,
-  name text not null,
-  color text not null default '#0071E3',
-  sort_order int not null default 0,
-  archived bool not null default false,
-  created_at timestamptz not null default now()
-);
-create table if not exists kantong_logs (
-  id uuid primary key default gen_random_uuid(),
-  household_id uuid references households(id) on delete cascade,
-  client_id uuid not null,
-  kantong_id uuid not null references kantongs(id) on delete cascade,
-  occurred_on date not null,
-  amount numeric(14,2) not null check (amount > 0),
-  description text not null default '',
-  updated_at timestamptz not null default now(),
-  deleted_at timestamptz,
-  account_id uuid references accounts(id)
-);
-alter table kantong_logs add column if not exists account_id uuid references accounts(id);
-create table if not exists kantong_budgets (
-  id uuid primary key default gen_random_uuid(),
-  household_id uuid references households(id) on delete cascade,
-  kantong_id uuid not null references kantongs(id) on delete cascade,
-  budget_month_id uuid not null references budget_months(id) on delete cascade,
-  allocation numeric(14,2) not null default 0,
-  unique (kantong_id, budget_month_id)
-);
-
 -- People allowed to sign in. Rows are created on first successful Google login.
 create table if not exists users (
   id uuid primary key default gen_random_uuid(),
@@ -157,6 +123,43 @@ create table if not exists account_budgets (
   unique (account_id, budget_month_id)
 );
 create index if not exists account_budgets_household_idx on account_budgets(household_id);
+
+-- Legacy tables: declared only after their referenced tables (households,
+-- budget_months, accounts) exist, so a fresh database can apply this file.
+-- Legacy tables from the retired kantong model. They must stay in place until
+-- every deployment has migrated their rows into accounts (see the migration at
+-- the end of this file), so they are declared empty here and never written.
+create table if not exists kantongs (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid references households(id) on delete cascade,
+  name text not null,
+  color text not null default '#0071E3',
+  sort_order int not null default 0,
+  archived bool not null default false,
+  created_at timestamptz not null default now()
+);
+create table if not exists kantong_logs (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid references households(id) on delete cascade,
+  client_id uuid not null,
+  kantong_id uuid not null references kantongs(id) on delete cascade,
+  occurred_on date not null,
+  amount numeric(14,2) not null check (amount > 0),
+  description text not null default '',
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz,
+  account_id uuid references accounts(id)
+);
+alter table kantong_logs add column if not exists account_id uuid references accounts(id);
+create table if not exists kantong_budgets (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid references households(id) on delete cascade,
+  kantong_id uuid not null references kantongs(id) on delete cascade,
+  budget_month_id uuid not null references budget_months(id) on delete cascade,
+  allocation numeric(14,2) not null default 0,
+  unique (kantong_id, budget_month_id)
+);
+
 
 -- One-time backfill for databases created by the old single-household schema.
 do $$

@@ -15,6 +15,9 @@ export function planRouter(pool) {
       if (b.kind !== 'expense') return res.status(400).json({ error: 'invalid kind' });
       if (!(b.amount > 0)) return res.status(400).json({ error: 'amount must be positive' });
       if (!b.clientId || !b.occurredOn || !b.accountId) return res.status(400).json({ error: 'clientId, occurredOn, accountId required' });
+      // The transactions_check constraint requires a category for expense/income;
+      // reject it here so a client gets 400 instead of a 500 from the DB.
+      if (!b.categoryId) return res.status(400).json({ error: 'categoryId required' });
 
       const { rows: accRows } = await pool.query(
         'select id from accounts where id = $1 and household_id = $2 and archived = false',
