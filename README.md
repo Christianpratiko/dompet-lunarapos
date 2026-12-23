@@ -2,6 +2,14 @@
 
 Budgeting bulanan keluarga sebagai PWA responsif (HP / tablet / PC), dengan data di Postgres.
 
+## Mulai cepat
+
+```bash
+npm install
+npm run dev
+npm run check
+```
+
 ## Jalankan
 
 ```bash
