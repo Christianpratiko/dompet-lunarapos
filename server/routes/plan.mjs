@@ -24,13 +24,11 @@ export function planRouter(pool) {
         [b.accountId, householdId]
       );
       if (!accRows[0]) return res.status(400).json({ error: 'invalid account' });
-      if (b.categoryId) {
-        const { rows } = await pool.query('select id from categories where id = $1 and household_id = $2', [
-          b.categoryId,
-          householdId
-        ]);
-        if (!rows[0]) return res.status(400).json({ error: 'invalid category' });
-      }
+      const { rows: catRows } = await pool.query('select id from categories where id = $1 and household_id = $2', [
+        b.categoryId,
+        householdId
+      ]);
+      if (!catRows[0]) return res.status(400).json({ error: 'invalid category' });
       const { rows } = await pool.query(
         `insert into transactions
           (household_id, client_id, kind, occurred_on, amount, account_id, category_id, note)
