@@ -7,6 +7,11 @@ system, adapted for a household budgeting PWA.
   `/environment`, `/store`, iPhone buy flow, accessories) described below.
 - **Implementation:** every token lives in `src/app.css`. Components consume
   tokens; they never hardcode raw values.
+- **Motion:** one curve, three durations: `--ease-out`
+  `cubic-bezier(0.22, 1, 0.36, 1)` with `--dur-fast` 150ms (press),
+  `--dur-med` 240ms (sheet enter/exit), `--dur-slow` 300ms (bar fills).
+  Animate only `transform` and `opacity`; these micro-interactions are
+  disabled under `prefers-reduced-motion: reduce`.
 - **Platform baseline:** follow
   [Modern Web Guidance](https://github.com/googlechrome/modern-web-guidance):
   `rem` font sizes, container-relative fluid type with `clamp()` + `cqi`,
@@ -223,7 +228,10 @@ Reference values are CSS px at the default root size; implementation uses the
 - **Google sign-in:** the blue capsule primary at `min-block-size: 56px`, with
   a `28px` white circular badge holding the `16px` Google G mark and a white
   label. Busy swaps the badge for a spinner. No stacked shadow.
-- **Pressed behavior:** `scale(0.98)` on `:active`; disabled at 40% opacity.
+- **Pressed behavior:** `scale(var(--press-scale))` (0.97) on `:active`, transform
+  transition `--dur-fast`; disabled at 40% opacity. Press feedback, sheet
+  enter/exit, and bar fills animate transform/opacity only, using the motion
+  tokens above and disabled under `prefers-reduced-motion: reduce`.
 - **Hover discipline:** hover styles only match `:hover:not(:disabled)`.
 - **Focus:** `:focus-visible` gets a `2px` `--accent` outline with `2px`
   offset. Never remove the indicator without an equally visible replacement;

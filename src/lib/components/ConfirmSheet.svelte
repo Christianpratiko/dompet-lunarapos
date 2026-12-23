@@ -1,5 +1,11 @@
 <script lang="ts">
+  import { fade, fly } from 'svelte/transition';
   import { confirmDialog, closeConfirm, runConfirm } from '$lib/stores/confirm.svelte';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+
+  const reducedMotion = prefersReducedMotion();
+  const sheetMotion = { duration: reducedMotion ? 0 : 220, easing: easeAppleOut };
+  const scrimMotion = { duration: reducedMotion ? 0 : 180 };
 
   function onKeydown(e: KeyboardEvent) {
     if (confirmDialog.open && e.key === 'Escape') {
@@ -13,8 +19,22 @@
 
 {#if confirmDialog.open}
   <div class="overlay center-bottom">
-    <button type="button" class="scrim" aria-label="Tutup konfirmasi" onclick={closeConfirm} disabled={confirmDialog.busy}></button>
-    <div class="action-sheet" role="alertdialog" aria-modal="true" aria-label={confirmDialog.title} aria-busy={confirmDialog.busy}>
+    <button
+      type="button"
+      class="scrim"
+      aria-label="Tutup konfirmasi"
+      onclick={closeConfirm}
+      disabled={confirmDialog.busy}
+      transition:fade={scrimMotion}
+    ></button>
+    <div
+      class="action-sheet"
+      role="alertdialog"
+      aria-modal="true"
+      aria-label={confirmDialog.title}
+      aria-busy={confirmDialog.busy}
+      transition:fly={{ y: 24, opacity: 0.01, ...sheetMotion }}
+    >
       <div class="action-card">
         <div class="action-head">
           <p class="action-title">{confirmDialog.title}</p>

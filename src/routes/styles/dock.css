@@ -23,9 +23,11 @@
     grid-template-columns: repeat(3, 1fr);
     align-items: center;
   }
-  .tabbar button {
+  .tabbar a {
     border: 0;
     background: transparent;
+    color: var(--meta);
+    text-decoration: none;
     height: 40px;
     border-radius: var(--radius-pill);
     display: flex;
@@ -37,7 +39,8 @@
     font-size: 0.625rem;
     font-weight: 500;
   }
-  .tabbar button.active { color: var(--accent); font-weight: 600; }
+  .tabbar a:hover { text-decoration: none; }
+  .tabbar a.active { color: var(--accent); font-weight: 600; }
   .tabbar svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .fab {
     width: 54px;

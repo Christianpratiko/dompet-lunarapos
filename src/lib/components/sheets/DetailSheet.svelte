@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
   import { budget, removeTransaction } from '$lib/stores/budget.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
@@ -32,7 +33,7 @@
     <div class="sheet-head-row">
       <div>
         <h3>{category.name}</h3>
-        <p class="row-sub tnum">Sisa Rp {formatNumber(variance)} dari Rencana Rp {formatNumber(category.planned)}</p>
+        <p class="row-sub tnum">Sisa Rp <AnimatedNumber value={variance} /> dari Rencana Rp <AnimatedNumber value={category.planned} /></p>
       </div>
       <button type="button" class="close-round" aria-label="Tutup" onclick={onClose}>✕</button>
     </div>

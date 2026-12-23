@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
+  import { fade, fly } from 'svelte/transition';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
 
   let {
     label,
@@ -9,6 +11,10 @@
   }: { label: string; onclose: () => void; tall?: boolean; children: Snippet } = $props();
 
   let sheetEl: HTMLElement | undefined = $state();
+
+  const reducedMotion = prefersReducedMotion();
+  const sheetMotion = { duration: reducedMotion ? 0 : 240, easing: easeAppleOut };
+  const scrimMotion = { duration: reducedMotion ? 0 : 180 };
 
   onMount(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -47,8 +53,23 @@
 <svelte:window onkeydown={onKeydown} />
 
 <div class="overlay">
-  <button type="button" class="scrim" aria-label="Tutup" onclick={onclose}></button>
-  <div class="sheet" class:tall role="dialog" aria-modal="true" aria-label={label} tabindex="-1" bind:this={sheetEl}>
+  <button
+    type="button"
+    class="scrim"
+    aria-label="Tutup"
+    onclick={onclose}
+    transition:fade={scrimMotion}
+  ></button>
+  <div
+    class="sheet"
+    class:tall
+    role="dialog"
+    aria-modal="true"
+    aria-label={label}
+    tabindex="-1"
+    bind:this={sheetEl}
+    transition:fly={{ y: 28, opacity: 0.01, ...sheetMotion }}
+  >
     {@render children()}
   </div>
 </div>

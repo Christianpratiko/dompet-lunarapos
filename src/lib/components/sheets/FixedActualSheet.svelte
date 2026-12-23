@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
   import { budget, setFixedActual } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
@@ -45,7 +46,7 @@
     <div class="list-card form-card">
       <div class="form-row static">
         <span>Target Rencana</span>
-        <span class="row-amount">Rp {formatNumber(category.planned)}</span>
+        <span class="row-amount">Rp <AnimatedNumber value={category.planned} /></span>
       </div>
       <div class="form-row">
         <label for="fixed-input">Terbayar (Rp)</label>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import { removeTransaction, setDefaultAccount } from '$lib/stores/budget.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
@@ -82,20 +83,20 @@
           <span class="acct-main">
             <span class="row-sub">Sisa Anggaran</span>
             <span class="acct-amount" class:negative={stats.remaining < 0}>
-              {stats.remaining < 0 ? '-' : ''}Rp {formatNumber(Math.abs(stats.remaining))}
+              <AnimatedNumber value={stats.remaining} format={(n) => `${n < 0 ? '-' : ''}Rp ${formatNumber(Math.abs(n))}`} />
             </span>
           </span>
           <span class="mini-bar" aria-hidden="true">
-            <span class="mini-fill {status.status === 'over' ? 'red' : status.status === 'tight' ? 'amber' : 'blue'}" style="width: {pct}%"></span>
+            <span class="mini-fill {status.status === 'over' ? 'red' : status.status === 'tight' ? 'amber' : 'blue'}" style="--fill: {pct / 100}"></span>
           </span>
           <span class="acct-stats">
             <span>
               <span class="row-sub">Alokasi Bulan Ini</span>
-              <span class="row-amount">Rp {formatNumber(stats.planned)}</span>
+              <span class="row-amount">Rp <AnimatedNumber value={stats.planned} /></span>
             </span>
             <span class="separated">
               <span class="row-sub">Terpakai</span>
-              <span class="row-amount">Rp {formatNumber(stats.actual)}</span>
+              <span class="row-amount">Rp <AnimatedNumber value={stats.actual} /></span>
             </span>
           </span>
         </button>
@@ -143,11 +144,11 @@
       <div class="section">
         <div class="account-total">
           <span class="muted-small">Saldo rekening</span>
-          <span class="account-total-amount" class:negative={a.balance < 0}>{formatBalance(a.balance)}</span>
+          <span class="account-total-amount" class:negative={a.balance < 0}><AnimatedNumber value={a.balance} format={formatBalance} /></span>
         </div>
         <div class="account-total">
           <span class="muted-small">Sisa anggaran</span>
-          <span class="account-total-amount" class:negative={stats.remaining < 0}>{formatBalance(stats.remaining)}</span>
+          <span class="account-total-amount" class:negative={stats.remaining < 0}><AnimatedNumber value={stats.remaining} format={formatBalance} /></span>
         </div>
       </div>
     {/if}

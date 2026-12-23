@@ -28,17 +28,25 @@
   }
   .usage-bar-wrap { margin-top: 16px; }
   .usage-bar {
+    position: relative;
     width: 100%;
     height: 6px;
     background: var(--surface-warm);
     border-radius: var(--radius-pill);
     overflow: hidden;
-    display: flex;
-    gap: 2px;
   }
-  .usage-bar > div { height: 100%; }
-  .seg-fixed { background: var(--fg); border-radius: var(--radius-pill) 0 0 var(--radius-pill); }
-  .seg-variable { background: var(--accent); border-radius: 0 var(--radius-pill) var(--radius-pill) 0; }
+  .usage-bar > div {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform-origin: left center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .usage-bar > div { transition: transform var(--dur-slow) var(--ease-out); }
+  }
+  .seg-fixed { background: var(--fg); border-radius: var(--radius-pill); transform: scaleX(var(--fill, 0)); }
+  .seg-variable { background: var(--accent); border-radius: var(--radius-pill); transform: translateX(calc(var(--start, 0%) + 2px)) scaleX(var(--fill, 0)); }
   .usage-bar.status-tight .seg-variable { background: var(--warning); }
   .usage-bar.status-over .seg-fixed, .usage-bar.status-over .seg-variable { background: var(--danger); }
   .usage-meta {

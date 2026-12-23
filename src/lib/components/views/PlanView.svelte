@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import { copyPlanToMonth, renamePlanItem, setPlanned, deletePlanItem } from '$lib/stores/budget.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
@@ -103,9 +104,9 @@
         {#if summary.unallocated === 0}
           Belum teralokasi: Rp 0 (Seimbang)
         {:else if summary.unallocated > 0}
-          Tersisa Rp {formatNumber(summary.unallocated)} belum dialokasikan
+          Tersisa Rp <AnimatedNumber value={summary.unallocated} /> belum dialokasikan
         {:else}
-          Melebihi pemasukan Rp {formatNumber(Math.abs(summary.unallocated))}
+          Melebihi pemasukan Rp <AnimatedNumber value={Math.abs(summary.unallocated)} />
         {/if}
       </span>
     </div>
@@ -116,7 +117,7 @@
     <div class="section-head plan-head">
       <div>
         <h2>1. Pemasukan</h2>
-        <span class="plan-total green">Rp {formatNumber(summary.income)}</span>
+        <span class="plan-total green">Rp <AnimatedNumber value={summary.income} /></span>
       </div>
       <button type="button" class="soft-link-btn blue" onclick={() => onOpenPlanItem('income')}>+ Tambah</button>
     </div>
@@ -140,7 +141,7 @@
     <div class="section-head plan-head">
       <div>
         <h2>2. Pengeluaran Tetap</h2>
-        <span class="plan-total">Rp {formatNumber(summary.fixedPlanned)}</span>
+        <span class="plan-total">Rp <AnimatedNumber value={summary.fixedPlanned} /></span>
       </div>
       <button type="button" class="soft-link-btn blue" onclick={() => onOpenPlanItem('fixed')}>+ Tambah</button>
     </div>
@@ -164,7 +165,7 @@
     <div class="section-head plan-head">
       <div>
         <h2>3. Pengeluaran Harian</h2>
-        <span class="plan-total">Rp {formatNumber(summary.variablePlanned)}</span>
+        <span class="plan-total">Rp <AnimatedNumber value={summary.variablePlanned} /></span>
       </div>
       <button type="button" class="soft-link-btn blue" onclick={() => onOpenPlanItem('variable')}>+ Tambah</button>
     </div>

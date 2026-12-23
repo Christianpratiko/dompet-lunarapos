@@ -74,6 +74,41 @@
     to { transform: translateX(280%); }
   }
 
+  .nav-loading {
+    position: absolute;
+    top: 64px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    border: 1px solid var(--border);
+    box-shadow: var(--elev-float);
+    backdrop-filter: saturate(180%) blur(18px);
+    -webkit-backdrop-filter: saturate(180%) blur(18px);
+    color: var(--fg);
+    font-size: 0.75rem;
+    font-weight: 500;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .nav-spinner {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 2px solid color-mix(in srgb, var(--fg) 15%, transparent);
+    border-top-color: var(--accent);
+    animation: nav-spin 0.7s linear infinite;
+  }
+  @keyframes nav-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .nav-spinner { animation-duration: 1.8s; }
+  }
+
   .toast {
     position: absolute;
     top: 64px;

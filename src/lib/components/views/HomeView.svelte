@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import { setFixedActual } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { categoryActual, budgetStatus, categoryProgress, totalAccountBalance } from '$lib/budget';
@@ -61,13 +62,13 @@
       <span class="badge {allocationBadge.tone}">{allocationBadge.text}</span>
     </div>
     <div class="hero-balance" class:negative={accountBalance < 0}>
-      {accountBalance < 0 ? '-' : ''}Rp {formatNumber(Math.abs(accountBalance))}
+      <AnimatedNumber value={accountBalance} format={(n) => `${n < 0 ? '-' : ''}Rp ${formatNumber(Math.abs(n))}`} />
     </div>
 
     <div class="usage-bar-wrap">
       <div class="usage-bar status-{usageStatus.status}" role="progressbar" aria-valuenow={Math.min(100, summary.pctUsed)} aria-valuemin="0" aria-valuemax="100" aria-label="Pemakaian anggaran">
-        <div class="seg-fixed" style="width: {summary.fixedBarPct}%"></div>
-        <div class="seg-variable" style="width: {summary.variableBarPct}%"></div>
+        <div class="seg-fixed" style="--fill: {summary.fixedBarPct / 100}"></div>
+        <div class="seg-variable" style="--start: {summary.fixedBarPct}%; --fill: {summary.variableBarPct / 100}"></div>
       </div>
       <div class="usage-meta">
         <div class="legend">
@@ -81,15 +82,15 @@
     <div class="hero-metrics">
       <div class="metric">
         <span class="metric-label">Pemasukan</span>
-        <span class="metric-value">{formatNumber(summary.income)}</span>
+        <span class="metric-value"><AnimatedNumber value={summary.income} /></span>
       </div>
       <div class="metric separated">
         <span class="metric-label">Rencana</span>
-        <span class="metric-value">{formatNumber(summary.totalPlanned)}</span>
+        <span class="metric-value"><AnimatedNumber value={summary.totalPlanned} /></span>
       </div>
       <div class="metric separated">
         <span class="metric-label">Terpakai</span>
-        <span class="metric-value">{formatNumber(summary.totalActual)}</span>
+        <span class="metric-value"><AnimatedNumber value={summary.totalActual} /></span>
       </div>
     </div>
   </div>
@@ -129,13 +130,15 @@
             <button type="button" class="row-right as-button" onclick={() => onFixed(item)}>
               <span class="row-amount">Rp {formatNumber(actual)}</span>
               <span class="row-status" class:blue={variance > 0} class:red={variance < 0} class:amber={variance === 0 && progress.status.status === 'tight'}>
-                {item.planned === 0
-                  ? 'Rp 0'
-                  : variance > 0
-                    ? `Sisa ${formatNumber(variance)}`
-                    : variance < 0
-                      ? `Lebih ${formatNumber(Math.abs(variance))}`
-                      : 'Lunas'}
+                {#if item.planned === 0}
+                  Rp 0
+                {:else if variance > 0}
+                  Sisa <AnimatedNumber value={variance} />
+                {:else if variance < 0}
+                  Lebih <AnimatedNumber value={Math.abs(variance)} />
+                {:else}
+                  Lunas
+                {/if}
               </span>
             </button>
           </div>
@@ -168,14 +171,14 @@
               </span>
               <span class="var-right">
                 <span class="var-amounts">
-                  <span class="row-amount" class:red={variance < 0}>{variance < 0 ? '-' : ''}Rp {formatNumber(Math.abs(variance))}</span>
+                  <span class="row-amount" class:red={variance < 0}><AnimatedNumber value={variance} format={(n) => `${n < 0 ? '-' : ''}Rp ${formatNumber(Math.abs(n))}`} /></span>
                   <span class="row-sub">Sisa</span>
                 </span>
                 <svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
               </span>
             </span>
             <span class="mini-bar">
-              <span class="mini-fill {progress.status.status === 'over' ? 'red' : progress.status.status === 'tight' ? 'amber' : 'blue'}" style="width: {progress.pct}%"></span>
+              <span class="mini-fill {progress.status.status === 'over' ? 'red' : progress.status.status === 'tight' ? 'amber' : 'blue'}" style="--fill: {progress.pct / 100}"></span>
             </span>
           </button>
         {:else}
