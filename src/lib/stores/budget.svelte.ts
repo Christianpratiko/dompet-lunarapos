@@ -1,6 +1,15 @@
-import type { Account, BudgetState, CategoryGroup, Transaction } from '../types';
+import type {
+  Account,
+  AccountColor,
+  BudgetState,
+  CategoryGroup,
+  PlanSuggestion,
+  Transaction,
+  TxPatch
+} from '../types';
 import { currentMonth, todayISO, uid } from '../money';
-import { api } from '../api';
+import { api, NetworkError } from '../api';
+import { applyPendingToState, enqueueOp, flushOutbox, outbox, removeOps } from './outbox.svelte';
 
 const emptyState = (month: string): BudgetState => ({
   month,
@@ -34,14 +43,14 @@ export async function load(month = budget.state.month): Promise<boolean> {
   try {
     const data = await api.state(month);
     if (seq !== loadSeq) return false;
-    budget.state = {
+    budget.state = applyPendingToState({
       month: data.month,
       household: data.household ?? null,
       defaultAccountId: data.defaultAccountId ?? null,
       accounts: data.accounts,
       categories: data.categories,
       transactions: data.transactions
-    };
+    });
     budget.loaded = true;
     budget.error = null;
     return true;
@@ -96,10 +105,27 @@ export async function setFixedActual(id: string, actual: number, accountId?: str
   }
 }
 
-export async function copyPlanToMonth(to: string): Promise<void> {
-  await api.copyMonth(budget.state.month, to);
+export async function copyPlanToMonth(
+  to: string,
+  opts?: { from?: string; keepAmounts?: boolean }
+): Promise<void> {
+  const from = opts?.from ?? budget.state.month;
+  await api.copyMonth(from, to, opts?.keepAmounts);
   if (!(await load(to))) {
     throw new Error(budget.error ?? 'Gagal memuat bulan baru.');
+  }
+}
+
+export async function applyPlanSuggestion(s: PlanSuggestion): Promise<void> {
+  const { month } = budget.state;
+  const items = [
+    ...s.income.map((item) => ({ group: 'income' as const, ...item })),
+    ...s.fixed.map((item) => ({ group: 'fixed' as const, ...item })),
+    ...s.variable.map((item) => ({ group: 'variable' as const, ...item }))
+  ];
+  await api.applyPlan({ month, items });
+  if (!(await load(month))) {
+    throw new Error(budget.error ?? 'Gagal memuat data terbaru.');
   }
 }
 
@@ -120,14 +146,35 @@ export async function recordTransaction(input: {
   occurredOn?: string;
 }): Promise<Transaction> {
   const occurredOn = input.occurredOn ?? todayISO();
-  const saved = await api.createTx({
-    clientId: uid(),
-    occurredOn,
-    amount: input.amount,
-    accountId: input.accountId,
-    categoryId: input.categoryId,
-    note: input.note
-  });
+  const clientId = uid();
+  let saved: Transaction;
+  try {
+    saved = await api.createTx({
+      clientId,
+      occurredOn,
+      amount: input.amount,
+      accountId: input.accountId,
+      categoryId: input.categoryId,
+      note: input.note
+    });
+  } catch (e) {
+    if (!(e instanceof NetworkError)) throw e;
+    const pending: Transaction = {
+      id: clientId,
+      occurredOn,
+      amount: input.amount,
+      accountId: input.accountId,
+      categoryId: input.categoryId,
+      note: input.note,
+      pending: true
+    };
+    enqueueOp({ id: uid(), type: 'create', tx: pending });
+    if (occurredOn.slice(0, 7) === budget.state.month) {
+      budget.state = { ...budget.state, transactions: [pending, ...budget.state.transactions] };
+      shiftAccount(pending.accountId, -pending.amount);
+    }
+    return pending;
+  }
   // The store only holds one month: a transaction booked into another month
   // must not be prepended or shift this month's account balances.
   if (saved.occurredOn.slice(0, 7) === budget.state.month) {
@@ -139,17 +186,83 @@ export async function recordTransaction(input: {
   return saved;
 }
 
+export async function updateTransaction(id: string, patch: TxPatch): Promise<Transaction> {
+  const prev = budget.state.transactions.find((t) => t.id === id);
+  if (!prev) throw new Error('Data tidak ditemukan.');
+  const next: Transaction = {
+    ...prev,
+    ...patch,
+    note: patch.note === null ? undefined : (patch.note ?? prev.note),
+    categoryId: patch.categoryId === null ? undefined : (patch.categoryId ?? prev.categoryId)
+  };
+  if (prev.pending) {
+    // The create is still queued offline; queue the edit behind it.
+    enqueueOp({ id: uid(), type: 'update', txId: id, next, prev });
+  } else {
+    try {
+      await api.updateTx(id, patch);
+    } catch (e) {
+      if (!(e instanceof NetworkError)) throw e;
+      enqueueOp({ id: uid(), type: 'update', txId: id, next, prev });
+    }
+  }
+  budget.state = {
+    ...budget.state,
+    transactions: budget.state.transactions.map((t) => (t.id === id ? (t.pending ? { ...next, pending: true } : next) : t))
+  };
+  shiftAccount(prev.accountId, prev.amount);
+  shiftAccount(next.accountId, -next.amount);
+  return next;
+}
 
-export async function removeTransaction(id: string): Promise<void> {
+export async function removeTransaction(id: string): Promise<Transaction | null> {
   const removed = budget.state.transactions.find((t) => t.id === id);
+  if (removed) {
+    if (removed.pending) {
+      // Never reached the server: drop its queued create/update ops instead of calling the API.
+      removeOps((op) => (op.type === 'create' && op.tx.id === id) || (op.type === 'update' && op.txId === id));
+    } else {
+      try {
+        await api.deleteTx(id);
+      } catch (e) {
+        if (!(e instanceof NetworkError)) throw e;
+        enqueueOp({ id: uid(), type: 'delete', txId: id, prev: removed });
+      }
+    }
+    budget.state = { ...budget.state, transactions: budget.state.transactions.filter((t) => t.id !== id) };
+    shiftAccount(removed.accountId, removed.amount);
+    return removed;
+  }
   await api.deleteTx(id);
-  budget.state = { ...budget.state, transactions: budget.state.transactions.filter((t) => t.id !== id) };
-  if (removed) shiftAccount(removed.accountId, removed.amount);
+  return null;
+}
+
+export async function restoreTransaction(tx: Transaction): Promise<void> {
+  const queuedDelete = outbox.ops.find((op) => op.type === 'delete' && op.txId === tx.id);
+  let restored: Transaction;
+  if (queuedDelete) {
+    removeOps((op) => op.id === queuedDelete.id);
+    restored = queuedDelete.type === 'delete' ? queuedDelete.prev : tx;
+  } else {
+    restored = await api.restoreTx(tx.id);
+  }
+  if (restored.occurredOn.slice(0, 7) !== budget.state.month) return;
+  if (budget.state.transactions.some((t) => t.id === restored.id)) return;
+  budget.state = { ...budget.state, transactions: [restored, ...budget.state.transactions] };
+  shiftAccount(restored.accountId, -restored.amount);
+}
+
+export async function syncPending(): Promise<boolean> {
+  if (outbox.ops.length === 0) return false;
+  const changed = await flushOutbox();
+  if (changed) await load(budget.state.month);
+  return changed;
 }
 
 export async function createAccount(input: {
   name: string;
   kind: Account['kind'];
+  color?: AccountColor | null;
   allocation?: number;
 }): Promise<Account> {
   const saved = await api.createAccount({ ...input, month: budget.state.month });
@@ -159,7 +272,7 @@ export async function createAccount(input: {
 
 export async function updateAccount(
   id: string,
-  input: { name?: string; kind?: Account['kind']; allocation?: number }
+  input: { name?: string; kind?: Account['kind']; color?: AccountColor | null; allocation?: number }
 ): Promise<void> {
   await api.updateAccount(id, { ...input, month: budget.state.month });
   budget.state = {
@@ -169,6 +282,7 @@ export async function updateAccount(
       const next = { ...a };
       if (input.name !== undefined) next.name = input.name;
       if (input.kind !== undefined) next.kind = input.kind;
+      if (input.color !== undefined) next.color = input.color;
       if (input.allocation !== undefined) next.allocation = input.allocation;
       return next;
     })

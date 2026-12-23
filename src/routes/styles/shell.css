@@ -3,13 +3,12 @@
     flex: none;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 16px 20px 12px;
+    justify-content: flex-end;
+    padding: 12px 16px 10px;
     background: var(--surface-warm);
     border-bottom: 1px solid color-mix(in srgb, var(--fg) 6%, transparent);
     z-index: 20;
   }
-  .view-title { font-size: 1.1875rem; font-weight: 600; letter-spacing: -0.015em; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .topbar-actions { display: flex; align-items: center; gap: 6px; flex: none; }
   .install-btn {
     display: inline-flex;
@@ -25,9 +24,21 @@
     flex: none;
   }
   .install-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .ai-btn { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
   .install-btn:disabled { opacity: 0.5; }
-  .reload-spin { animation: reload-spin 0.7s linear infinite; }
-  @keyframes reload-spin { to { transform: rotate(360deg); } }
+  .today-btn {
+    min-block-size: 36px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    flex: none;
+  }
+  .today-btn:disabled { opacity: 0.45; cursor: default; }
   .month-pill {
     display: flex;
     align-items: center;
@@ -43,13 +54,24 @@
     align-items: center;
     justify-content: center;
     border-radius: var(--radius-pill);
-    height: 28px;
+    min-block-size: 36px;
   }
-  .month-arrow { width: 28px; }
-  .month-label { gap: 4px; padding: 0 10px; min-width: 112px; font-size: 0.75rem; font-weight: 600; color: var(--fg); }
+  .month-arrow { width: 36px; }
+  .month-label { gap: 4px; padding: 0 10px; min-width: 104px; font-size: 0.8125rem; font-weight: 600; color: var(--fg); }
+  .month-label > span { display: inline-block; }
   .month-label svg, .month-arrow svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
   .month-label svg { width: 12px; height: 12px; color: var(--meta); }
   .month-arrow:disabled, .month-label:disabled { opacity: 0.45; cursor: default; }
+  @media (pointer: coarse) {
+    .install-btn { width: 40px; height: 40px; }
+    .install-btn svg { width: 16px; height: 16px; }
+    .today-btn { min-block-size: 40px; }
+    .month-arrow, .month-label { min-block-size: 40px; }
+    .month-arrow { width: 40px; }
+  }
+  @media (max-width: 350px) {
+    .month-label { min-width: 88px; padding: 0 8px; }
+  }
 
   .top-progress {
     position: absolute;
@@ -79,7 +101,7 @@
 
   .nav-loading {
     position: absolute;
-    top: 64px;
+    top: 72px;
     left: 50%;
     transform: translateX(-50%);
     z-index: 60;
@@ -114,7 +136,7 @@
 
   .toast {
     position: absolute;
-    top: 64px;
+    top: 72px;
     left: 50%;
     transform: translateX(-50%);
     z-index: 60;
@@ -136,8 +158,10 @@
 
   /* ---- scroll area ---- */
   .scroll {
+    position: relative;
     flex: 1;
     overflow-y: auto;
+    overscroll-behavior: none;
     padding-bottom: 112px;
     scrollbar-width: none;
   }
@@ -145,6 +169,10 @@
   .scroll::-webkit-scrollbar { display: none; }
   .scroll.busy { opacity: 0.55; pointer-events: none; }
   .view { padding: 16px 16px 24px; display: flex; flex-direction: column; gap: 20px; }
+  /* Stack outgoing and incoming views in one grid cell so the crossfade
+     overlaps without collapsing the scroll height mid-transition. */
+  .view-stack { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .view-stage { grid-column: 1; grid-row: 1; }
   @keyframes view-route-in {
     from { opacity: 0; transform: translateY(6px); }
     to { opacity: 1; transform: translateY(0); }

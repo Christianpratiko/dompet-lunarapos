@@ -4,9 +4,19 @@
   import { showToast } from '$lib/stores/toast.svelte';
   import { parseAmount } from '$lib/money';
   import { amountInput } from '$lib/amountInput';
-  import type { Account } from '$lib/types';
+  import type { Account, AccountColor } from '$lib/types';
 
   let { onClose, onCreated }: { onClose: () => void; onCreated: (a: Account) => void } = $props();
+
+  const colors: Array<{ value: AccountColor | ''; label: string }> = [
+    { value: '', label: 'Standar' },
+    { value: 'blue', label: 'Biru' },
+    { value: 'green', label: 'Hijau' },
+    { value: 'amber', label: 'Kuning' },
+    { value: 'rose', label: 'Merah muda' },
+    { value: 'violet', label: 'Ungu' },
+    { value: 'teal', label: 'Tosca' }
+  ];
 
   const kinds = [
     { value: 'cash', label: 'Tunai' },
@@ -17,6 +27,7 @@
 
   let name = $state('');
   let kind = $state<Account['kind']>('cash');
+  let color = $state<AccountColor | ''>('');
   let allocation = $state('');
   let saving = $state(false);
   let error = $state('');
@@ -29,7 +40,7 @@
     saving = true;
     error = '';
     try {
-      const a = await createAccount({ name: trimmed, kind, allocation: parseAmount(allocation) });
+      const a = await createAccount({ name: trimmed, kind, color: color || null, allocation: parseAmount(allocation) });
       onCreated(a);
       onClose();
       showToast(`Rekening "${trimmed}" dibuat`);
@@ -67,6 +78,18 @@
       <div class="form-row">
         <label for="account-allocation">Alokasi Bulan Ini (Rp)</label>
         <input id="account-allocation" class="amount-field" type="text" inputmode="numeric" placeholder="0" use:amountInput={{ value: allocation, oninput: (v) => (allocation = v) }} />
+      </div>
+      <div class="form-row color-row">
+        <span class="color-row-label" id="account-color-label">Warna Kartu</span>
+        <div class="color-picker" role="radiogroup" aria-labelledby="account-color-label">
+          {#each colors as c (c.value)}
+            <label class="color-option">
+              <input class="sr-only" type="radio" name="account-color" value={c.value} bind:group={color} />
+              <span class="color-swatch tint-{c.value || 'default'}" aria-hidden="true"></span>
+              <span class="color-name">{c.label}</span>
+            </label>
+          {/each}
+        </div>
       </div>
     </div>
     {#if error}

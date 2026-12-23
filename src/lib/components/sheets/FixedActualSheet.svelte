@@ -2,19 +2,26 @@
   import { untrack } from 'svelte';
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
-  import { budget, setFixedActual } from '$lib/stores/budget.svelte';
+  import { budget, removeTransaction, restoreTransaction, setFixedActual } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
-  import { categoryActual } from '$lib/budget';
-  import { formatNumber, parseAmount } from '$lib/money';
+  import { categoryActual, categoryProgress } from '$lib/budget';
+  import { formatNumber, parseAmount, shortDate } from '$lib/money';
   import { amountInput } from '$lib/amountInput';
-  import { defaultAccountOf, type Category } from '$lib/types';
+  import { defaultAccountOf, type Category, type Transaction } from '$lib/types';
 
-  let { category, onClose }: { category: Category; onClose: () => void } = $props();
+  let {
+    category,
+    onClose,
+    onAddPayment
+  }: { category: Category; onClose: () => void; onAddPayment: (categoryId: string) => void } = $props();
 
   let fixedInput = $state(untrack(() => String(categoryActual(budget.state, category.id))));
   let accountId = $state(untrack(() => defaultAccountOf(budget.state.accounts, budget.state.defaultAccountId)?.id ?? ''));
   let saving = $state(false);
   let error = $state('');
+
+  const progress = $derived(categoryProgress(budget.state, category));
+  const payments = $derived(progress.transactions);
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
@@ -31,9 +38,36 @@
       saving = false;
     }
   }
+
+  async function undoDelete(removed: Transaction) {
+    try {
+      await restoreTransaction(removed);
+      showToast('Transaksi dipulihkan');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal memulihkan transaksi.', 'error');
+    }
+  }
+
+  async function deletePayment(tx: Transaction) {
+    try {
+      const removed = await removeTransaction(tx.id);
+      showToast(
+        'Transaksi dihapus',
+        'ok',
+        removed ? { label: 'Urungkan', onClick: () => void undoDelete(removed) } : undefined
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menghapus transaksi.', 'error');
+    }
+  }
+
+  function addPayment() {
+    onClose();
+    onAddPayment(category.id);
+  }
 </script>
 
-<BottomSheet label={`Perbarui ${category.name}`} onclose={onClose}>
+<BottomSheet label={`Perbarui ${category.name}`} tall onclose={onClose}>
   <div class="sheet-head">
     <span class="handle" aria-hidden="true"></span>
     <div class="sheet-head-row">
@@ -49,7 +83,7 @@
         <span class="row-amount">Rp <AnimatedNumber value={category.planned} /></span>
       </div>
       <div class="form-row">
-        <label for="fixed-input">Terbayar (Rp)</label>
+        <label for="fixed-input">Total Terbayar (Rp)</label>
         <input id="fixed-input" class="amount-field bold" type="text" inputmode="numeric" required placeholder="0" use:amountInput={{ value: fixedInput, oninput: (v) => (fixedInput = v) }} />
       </div>
       <div class="form-row">
@@ -61,10 +95,38 @@
         </select>
       </div>
     </div>
+    <p class="muted-small fixed-helper">Nilai total terbayar. Pembayaran individual tetap tersimpan.</p>
     <div class="quick-grid">
       <button type="button" class="ghost-pill" onclick={() => (fixedInput = '0')}>Atur ke Rp 0</button>
       <button type="button" class="green-pill" onclick={() => (fixedInput = String(category.planned))}>Lunasi 100%</button>
     </div>
+
+    <div class="section">
+      <div class="section-head">
+        <h3>Pembayaran Individual</h3>
+        <span class="muted-small">{payments.length} transaksi</span>
+      </div>
+      <div class="list-card">
+        {#each payments as tx (tx.id)}
+          <div class="row">
+            <div class="row-main">
+              <span class="row-title">{tx.note ?? category.name}</span>
+              <span class="row-sub">
+                {#if tx.pending}Menunggu koneksi{:else}{shortDate(tx.occurredOn)}{/if}
+              </span>
+            </div>
+            <div class="row-right inline">
+              <span class="row-amount">−Rp {formatNumber(tx.amount)}</span>
+              <button type="button" class="x-btn" aria-label="Hapus pembayaran" onclick={() => deletePayment(tx)}>✕</button>
+            </div>
+          </div>
+        {:else}
+          <div class="empty-row">Belum ada pembayaran individual.</div>
+        {/each}
+      </div>
+      <button type="button" class="ghost-pill wide" onclick={addPayment}>+ Catat Pembayaran</button>
+    </div>
+
     {#if error}
       <p class="form-error" role="alert">{error}</p>
     {/if}

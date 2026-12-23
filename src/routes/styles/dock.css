@@ -78,5 +78,9 @@
     }
     .tabbar a svg { transition: transform var(--dur-fast) var(--ease-out); }
     .tabbar a.active svg { transform: scale(1.04); }
+    .fab { transition: transform var(--dur-med) var(--ease-out); }
+    .fab svg { transition: transform var(--dur-med) var(--ease-out); }
   }
+  .fab.open { transform: scale(0.94); }
+  .fab.open svg { transform: rotate(45deg); }
 

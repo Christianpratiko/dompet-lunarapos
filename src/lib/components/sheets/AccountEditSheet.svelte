@@ -6,9 +6,19 @@
   import { showToast } from '$lib/stores/toast.svelte';
   import { formatNumber, parseAmount } from '$lib/money';
   import { amountInput } from '$lib/amountInput';
-  import type { Account } from '$lib/types';
+  import type { Account, AccountColor } from '$lib/types';
 
   let { account, onClose, onDeleted }: { account: Account; onClose: () => void; onDeleted: () => void } = $props();
+
+  const colors: Array<{ value: AccountColor | ''; label: string }> = [
+    { value: '', label: 'Standar' },
+    { value: 'blue', label: 'Biru' },
+    { value: 'green', label: 'Hijau' },
+    { value: 'amber', label: 'Kuning' },
+    { value: 'rose', label: 'Merah muda' },
+    { value: 'violet', label: 'Ungu' },
+    { value: 'teal', label: 'Tosca' }
+  ];
 
   const kinds = [
     { value: 'cash', label: 'Tunai' },
@@ -19,6 +29,7 @@
 
   let name = $state(untrack(() => account.name));
   let kind = $state<Account['kind']>(untrack(() => account.kind));
+  let color = $state<AccountColor | ''>(untrack(() => account.color ?? ''));
   let allocation = $state(untrack(() => String(account.allocation)));
   let saving = $state(false);
   let error = $state('');
@@ -31,7 +42,7 @@
     saving = true;
     error = '';
     try {
-      await updateAccount(account.id, { name: trimmed, kind, allocation: parseAmount(allocation) });
+      await updateAccount(account.id, { name: trimmed, kind, color: color || null, allocation: parseAmount(allocation) });
       onClose();
       showToast(`Rekening "${trimmed}" diperbarui`);
     } catch (err) {
@@ -95,8 +106,20 @@
         />
       </div>
       <div class="form-row static">
-        <span>Saldo Rekening</span>
-        <span class="row-amount">Rp {formatNumber(account.balance)}</span>
+        <span>Pemakaian Bulan Ini</span>
+        <span class="row-amount">Rp {formatNumber(-account.balance)}</span>
+      </div>
+      <div class="form-row color-row">
+        <span class="color-row-label" id="account-edit-color-label">Warna Kartu</span>
+        <div class="color-picker" role="radiogroup" aria-labelledby="account-edit-color-label">
+          {#each colors as c (c.value)}
+            <label class="color-option">
+              <input class="sr-only" type="radio" name="account-edit-color" value={c.value} bind:group={color} />
+              <span class="color-swatch tint-{c.value || 'default'}" aria-hidden="true"></span>
+              <span class="color-name">{c.label}</span>
+            </label>
+          {/each}
+        </div>
       </div>
     </div>
 

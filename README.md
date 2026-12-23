@@ -9,27 +9,31 @@ docker compose up --build -d
 ```
 
 - App: http://localhost:3000
-- API: `/api/health`, `/api/state?month=YYYY-MM`, `/api/transactions`, `/api/categories/:id/planned`, `/api/categories/:id/actual`, `/api/accounts`, `/api/months/copy`, `/api/households`, `/api/invites/:token`, `/api/ai/receipt`, `/api/ai/text`
-- DB: Postgres eksternal via `DATABASE_URL` di `.env`
+- API: `/api/health`, `/api/state?month=YYYY-MM`, `/api/transactions`, `/api/categories/:id/planned`, `/api/categories/:id/actual`, `/api/accounts`, `/api/months/copy`, `/api/households`, `/api/invites/:token`, `/api/ai/chat`
+- DB: Postgres lokal di container `db` (`postgres:18-alpine`, volume `pgdata`, port `127.0.0.1:5432`); `DATABASE_URL` default ke `db` di compose
 - Layanan OCR berjalan sebagai container `ocr` di stack compose yang sama.
 
-## Isi cepat AI (scan struk / tempel teks)
+## Asisten AI (chat)
 
-Tombol **Transaksi Baru** (FAB +) memuat kartu isi cepat dengan dua mode:
+Tombol **AI** (ikon kilau) di bilah atas membuka lembar chat asisten. Semua
+fitur AI memakai satu endpoint `POST /api/ai/chat`.
 
-- **Scan Struk**: ambil foto atau unggah gambar struk. Gambar diperkecil di
-  browser, dibaca teksnya oleh **PaddleOCR** (layanan `ocr/`), lalu teks struk
-  dikirim ke provider AI untuk menentukan pos anggaran. Jika scan gagal, tombol
-  **Coba Lagi** mengulang analisis pada gambar yang sama tanpa memilih file
-  ulang.
-- **Tempel Teks**: tempel teks dari mana saja (pesan GoFood, notifikasi
-  transfer, struk digital, catatan belanja), lalu tekan **Analisa Teks**
-  (`POST /api/ai/text` `{"text": "...", "today": "YYYY-MM-DD"}`).
+- Permintaan: `{"text": "...", "image": "<data URL>", "month": "YYYY-MM", "today": "YYYY-MM-DD"}`. `month`, `today`, `text`, dan `image` opsional; minimal salah satu dari `text` atau `image`.
+- Respons sukses 200: `{"intent": "transaction" | "plan" | "summary" | "chat", "reply": "...", "transaction": ..., "plan": ...}`.
+  - `transaction`: pesan berisi satu pengeluaran (tempelan struk/pesan, catatan seperti "kopi 25rb", atau OCR foto struk). Aplikasi otomatis membuka form transaksi yang sudah terisi nominal, pos anggaran, keterangan, dan tanggal; bentuknya `transaction = { amount, category, note, date }`. Tidak ada yang tersimpan sampai pengguna menekan **Simpan**.
+  - `plan`: deskripsi pemasukan/pengeluaran atau foto catatan anggaran menyusun/merevisi rencana bulanan; aplikasi otomatis membuka lembar tinjau rencana. Bentuknya `plan = { note, income, fixed, variable }`. Pemasukan/gaji selalu bagian dari rencana, bukan transaksi.
+  - `summary`: pertanyaan ringkasan/ulasan bulan berjalan dijawab langsung di chat dengan 2–3 kalimat bahasa Indonesia.
+  - `chat`: sapaan atau pertanyaan umum dijawab singkat dalam bahasa Indonesia (maksimal 240 karakter).
+- Untuk gambar: gambar diperkecil di browser, dibaca teksnya oleh **PaddleOCR** (layanan `ocr/`), lalu OCR digabung dengan teks chat. Batas gambar 5 MB; teks dipotong ke 4000 karakter.
+- Guardrail:
+  - Batas laju per menit per pengguna (`AI_RATE_LIMIT_MAX` default `10` per `AI_RATE_LIMIT_WINDOW_MS` default `60000` ms) berlaku di memori; kelebihan mengembalikan 429 `rate_limited` dengan header `Retry-After`.
+  - Redaksi PII (email, telepon, nomor 10+ digit) dilakukan sebelum teks/OCR dikirim ke provider AI; nominal di bawah 10 digit tidak diubah. Gambar tetap dikirim ke layanan OCR sehingga piksel gambar tidak bisa disamarkan.
+  - Moderasi: intent `blocked` (abusive, harassing, hateful, sexual, self-harm, illegal/dangerous, atau upaya override instruksi) ditolak dengan balasan sopan dan dikembalikan sebagai intent `chat`.
+- Kode galat: 429 `rate_limited` (header `Retry-After`), 400 `invalid_text` / `invalid_image` / `invalid_month`, 413 `image_too_large`, 422 `ocr_empty` / `empty_state` / `invalid_plan`, 409 `no_categories`, 503 `ai_not_configured`, 502 `ai_failed` / `ocr_failed`.
 
-Kedua mode mengisi nominal, pos anggaran, keterangan, dan tanggal di form.
-Tanggal dibatasi ke bulan yang sedang dibuka. Tidak ada yang tersimpan sampai
-pengguna menekan **Simpan**. Teks dipotong ke 4000 karakter; teks kosong
-ditolak dengan `invalid_text`.
+Rencana bulanan memakai riwayat realisasi 3 bulan sebelumnya per kategori agar
+rencana baru lebih realistis. Pos anggaran yang ditawarkan untuk transaksi sama
+dengan pilihan di form transaksi: kategori pengeluaran harian keluarga.
 
 Aktifkan dengan variabel env di `.env` (lihat `.env.example`):
 
@@ -38,11 +42,8 @@ Aktifkan dengan variabel env di `.env` (lihat `.env.example`):
 - `AI_BASE_URL` (default `https://api.openai.com/v1`; bisa diarahkan ke provider
   OpenAI-compatible lain seperti OpenRouter)
 - `AI_RATE_LIMIT_MAX` (default `10`) dan `AI_RATE_LIMIT_WINDOW_MS` (default
-  `60000`): batas scan per pengguna per jendela waktu; kelebihan mengembalikan
-  429 `rate_limited` dengan header `Retry-After`.
-
-Pos anggaran yang ditawarkan ke AI sama dengan pilihan di form transaksi:
-kategori pengeluaran harian keluarga.
+  `60000`): batas permintaan AI per pengguna per jendela waktu; kelebihan
+  mengembalikan 429 `rate_limited` dengan header `Retry-After`.
 
 Layanan OCR berjalan sebagai container `ocr` (lihat `docker-compose.yml`,
 `OCR_URL` default `http://ocr:8000`). Endpoint-nya: `POST /ocr`

@@ -13,4 +13,5 @@
   bind:activeId={shell.activeAccountId}
   onOpenAccount={shell.openAccount}
   onEditAccount={shell.openEditAccount}
+  onEditTx={shell.openEditTx}
 />

@@ -1,4 +1,12 @@
   /* ---- loading skeleton ---- */
+  .sk-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    background: var(--surface-warm);
+    overflow: hidden;
+    pointer-events: none;
+  }
   .skeleton-card { display: flex; flex-direction: column; gap: 10px; }
   .sk {
     display: block;

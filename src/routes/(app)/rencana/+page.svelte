@@ -23,4 +23,8 @@
   onOpenFamily={shell.openFamily}
   onLogout={shell.handleLogout}
   loggingOut={shell.loggingOut}
+  onInstall={shell.handleInstall}
+  installAvailable={shell.isInstallAvailable()}
+  reloading={shell.isReloading()}
+  onReload={shell.handleReload}
 />

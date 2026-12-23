@@ -44,6 +44,16 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .usage-bar > div { transition: transform var(--dur-slow) var(--ease-out); }
+    .usage-bar > .seg-fixed { animation: bar-fill var(--dur-slow) var(--ease-out) 60ms backwards; }
+    .usage-bar > .seg-variable { animation: bar-fill-variable var(--dur-slow) var(--ease-out) 60ms backwards; }
+    @keyframes bar-fill {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(var(--fill, 0)); }
+    }
+    @keyframes bar-fill-variable {
+      from { transform: translateX(calc(var(--start, 0%) + 2px)) scaleX(0); }
+      to { transform: translateX(calc(var(--start, 0%) + 2px)) scaleX(var(--fill, 0)); }
+    }
   }
   .seg-fixed { background: var(--fg); border-radius: var(--radius-pill); transform: scaleX(var(--fill, 0)); }
   .seg-variable { background: var(--accent); border-radius: var(--radius-pill); transform: translateX(calc(var(--start, 0%) + 2px)) scaleX(var(--fill, 0)); }
@@ -111,5 +121,28 @@
   @media (prefers-reduced-motion: no-preference) {
     .seg-thumb { transition: transform var(--dur-med) var(--ease-out); }
     .segmented button { transition: color var(--dur-fast) var(--ease-out); }
+    .row.settling { animation: row-settle var(--dur-med) var(--ease-out); }
+    @keyframes row-settle {
+      from { transform: translateY(-2px); }
+      to { transform: translateY(0); }
+    }
   }
 
+
+  /* ---- daily pacing strip ---- */
+  .pace-strip {
+    background: var(--bg);
+    border: 1px solid color-mix(in srgb, var(--fg) 4%, transparent);
+    border-radius: var(--radius-lg);
+    padding: 14px 16px;
+    box-shadow: var(--elev-card);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .pace-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .pace-label { font-size: 0.8125rem; font-weight: 600; color: var(--fg); }
+  .pace-meta { font-size: 0.6875rem; color: var(--meta); }
+  .pace-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; flex: none; }
+  .pace-value { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.02em; color: var(--fg); line-height: 1.2; }

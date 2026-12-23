@@ -12,9 +12,9 @@ variable), input transaksi cepat, rencana per kategori.
 
 - Frontend: SvelteKit + Svelte 5 runes, TypeScript, static adapter (SPA).
 - API: Express + `pg` di `server/`, juga menyajikan SPA hasil build.
-- DB: Postgres eksternal via `DATABASE_URL` (Aiven, TLS + CA
-  `server/certs/aiven-ca.pem`). User maksimal di satu household; semua data
-  di-scope oleh `household_id`.
+- DB: Postgres lokal (container `db`, `postgres:18-alpine`, volume `pgdata`)
+  via `DATABASE_URL`. User maksimal di satu household; semua data di-scope oleh
+  `household_id`.
 
 ## Commands
 
@@ -69,8 +69,9 @@ tertahan lokal.
 - Delete = soft delete (`deleted_at`); device lain harus bisa melihatnya.
 - `client_id` unik per household transaksi; POST idempoten pada
   `(household_id, client_id)` sehingga retry offline tidak double-count.
-- Saldo akun per bulan: negatif dari total expense bulan itu pada akun.
-  Tidak ada opening balance atau carry-over.
+- `accounts[].balance` per bulan: negatif dari total expense bulan itu pada
+  akun; UI menampilkan pemakaian sebagai nilai positif (`-balance`). Tidak ada
+  opening balance atau carry-over.
 
 ## Conventions
 
@@ -120,14 +121,12 @@ tertahan lokal.
   `transactions.created_by`, `households.currency`, `households.created_by`,
   `accounts.opening_balance`) di-drop di blok cleanup akhir `schema.sql`; jangan
   ditulis/dibaca lagi.
-- `POST /api/ai/receipt` rate-limited per user in-memory (`AI_RATE_LIMIT_MAX`
-  default 10 per `AI_RATE_LIMIT_WINDOW_MS` default 60000 ms; 429
-  `rate_limited`). OCR: `OCR_URL` (default `http://ocr:8000`). AI provider
-  OpenAI-compatible via `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL`.
+- `POST /api/ai/chat` is the only AI endpoint (unified transaction/plan/summary/chat). In-memory per-minute rate limit per user (`AI_RATE_LIMIT_MAX` default 10 per `AI_RATE_LIMIT_WINDOW_MS` default 60000 ms); excess returns 429 `rate_limited` with `Retry-After`. PII (email, phone, 10+ digit numbers) is redacted from text/OCR text before AI calls (image pixels still go to OCR). Moderation intent `blocked` is returned as `chat` with a polite refusal. OCR: `OCR_URL` (default `http://ocr:8000`). AI provider OpenAI-compatible via `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL`.
 - App client-rendered penuh (`ssr = false`, `prerender = true`); express
   menyajikan `public/index.html` sebagai fallback SPA.
-- `DATABASE_URL` wajib; `PORT` default 3000. Postgres remote pakai
-  `sslmode=verify-full` + `sslrootcert=server/certs/aiven-ca.pem`.
+- `DATABASE_URL` opsional di compose (default `postgres://dompet:dompet@db:5432/dompet?sslmode=disable`;
+  `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB` ganti kredensial lokal);
+  `PORT` default 3000. `docker compose` bind port 3000 dan 5432 (loopback).
 - Login Google-only, OAuth authorization-code + PKCE:
   `/api/auth/google/start` → Google → `/auth/google/callback`. Set
   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` di `.env` (lihat `.env.example`);
@@ -142,4 +141,4 @@ tertahan lokal.
 - Semua `/api/*` data route wajib session cookie + membership (`requireUser` /
   `requireHousehold`); hanya `/api/health`, `/api/auth/*`,
   `/auth/google/callback`, dan `GET /api/invites/:token` yang terbuka.
-- `docker-compose.yml` bind port 3000 host, tanpa Postgres bawaan.
+- `docker-compose.yml` bind port 3000 dan 5432 (127.0.0.1) host, dengan Postgres 18 bawaan (`db`, volume `pgdata`).

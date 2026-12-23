@@ -135,12 +135,33 @@ export function accountStats(state: BudgetState, account: Account): AccountStats
   return { planned, actual, remaining: planned - actual };
 }
 
-/** Total money across every active account, the balance the household really holds. */
-export function totalAccountBalance(accounts: Account[]): number {
-  return accounts.reduce((s, a) => s + a.balance, 0);
-}
-
 /** Month transactions of one account, newest first. */
 export function accountTransactions(state: BudgetState, accountId: string): Transaction[] {
   return state.transactions.filter((t) => t.accountId === accountId);
+}
+
+export interface DailyPacing {
+  remaining: number;
+  daysLeft: number;
+  perDay: number;
+}
+
+/** Days in a YYYY-MM month. */
+function daysInMonth(month: string): number {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(y, m, 0).getDate();
+}
+
+/**
+ * Variable-budget pacing for today: what is left after variable spending and
+ * the daily allowance across the remaining days (today included).
+ * Null when today is outside the loaded month.
+ */
+export function dailyPacing(state: BudgetState, todayIso: string): DailyPacing | null {
+  if (todayIso.slice(0, 7) !== state.month) return null;
+  const summary = summarizePlan(state);
+  const remaining = summary.variablePlanned - summary.variableActual;
+  const day = Number(todayIso.slice(8, 10));
+  const daysLeft = Math.max(1, daysInMonth(state.month) - day + 1);
+  return { remaining, daysLeft, perDay: Math.floor(remaining / daysLeft) };
 }

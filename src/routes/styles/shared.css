@@ -120,4 +120,68 @@
   .row-status.blue, .row-sub.blue { color: var(--accent); font-weight: 500; }
   .row-status.red, .row-sub.red { color: var(--danger); font-weight: 500; }
   .row-status.amber, .row-sub.amber { color: var(--warning); font-weight: 500; }
+  .ai-badge {
+    display: inline-flex;
+    align-items: center;
+    vertical-align: middle;
+    font-size: 0.625rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--accent-on);
+    background: var(--accent);
+    border-radius: var(--radius-pill);
+    padding: 2px 8px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :is(.empty-row, .empty-card, .plan-preview-empty) {
+      animation: empty-in var(--dur-med) var(--ease-out) both;
+    }
+    @keyframes empty-in {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  }
 
+
+  /* ---- shared additions: admin rows, outbox banner ---- */
+  .row-main.as-button {
+    border: 0;
+    background: transparent;
+    padding: 0;
+    margin: 0;
+    text-align: left;
+    color: inherit;
+    cursor: pointer;
+    font: inherit;
+  }
+  .row-main.as-button:active .row-title { color: var(--accent); }
+  .ghost-pill.wide { width: 100%; }
+  .outbox-banner {
+    margin: 12px 16px 0;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--warning) 14%, transparent);
+    color: var(--fg-2);
+    font-size: 0.75rem;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .outbox-banner button {
+    flex: none;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    color: var(--accent-on);
+    padding: 6px 12px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .outbox-banner button:disabled { opacity: 0.5; cursor: default; }
+  .outbox-banner .spinner { width: 12px; height: 12px; flex: none; }
+  .fixed-helper { margin: 0; padding-inline: 4px; line-height: 1.45; }

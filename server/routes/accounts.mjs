@@ -1,6 +1,15 @@
 import { Router } from 'express';
-import { monthStart, normalizeMonth, ensureBudgetMonth, isUuid } from '../db.mjs';
+import { monthStart, normalizeMonth, validMonth, ensureBudgetMonth, isUuid } from '../db.mjs';
 import { requireHousehold } from '../households.mjs';
+
+const ACCOUNT_COLORS = ['blue', 'green', 'amber', 'rose', 'violet', 'teal'];
+
+/** Validate an account color; null/'' clears it, any other value must be an allowed key. */
+function parseColor(value) {
+  if (value === null || value === undefined || value === '') return { ok: true, value: null };
+  if (ACCOUNT_COLORS.includes(value)) return { ok: true, value };
+  return { ok: false };
+}
 
 /** Accounts are the monthly envelopes: manage them and their allocation per month. */
 export function accountsRouter(pool) {
@@ -12,13 +21,18 @@ export function accountsRouter(pool) {
       const householdId = req.household.id;
       const name = String(req.body?.name ?? '').trim().slice(0, 120);
       const kind = ['cash', 'bank', 'ewallet', 'savings'].includes(req.body?.kind) ? req.body.kind : 'cash';
+      const colorResult = parseColor(req.body?.color);
+      if (!colorResult.ok) return res.status(400).json({ error: 'invalid_color' });
       const allocation = Math.max(0, Number(req.body?.allocation ?? 0) || 0);
-      const month = monthStart(req.body?.month ?? normalizeMonth());
+      if (req.body?.month !== undefined && req.body?.month !== '' && !validMonth(req.body.month)) {
+        return res.status(400).json({ error: 'invalid_month' });
+      }
+      const month = monthStart(normalizeMonth(req.body?.month));
       if (!name) return res.status(400).json({ error: 'name required' });
       const { rows } = await pool.query(
-        `insert into accounts (household_id, name, kind)
-         values ($1, $2, $3) returning *`,
-        [householdId, name, kind]
+        `insert into accounts (household_id, name, kind, color)
+         values ($1, $2, $3, $4) returning *`,
+        [householdId, name, kind, colorResult.value]
       );
       const a = rows[0];
       // Always register it for the month, even with a 0 allocation, so it is
@@ -34,6 +48,7 @@ export function accountsRouter(pool) {
         id: a.id,
         name: a.name,
         kind: a.kind,
+        color: a.color ?? null,
         balance: 0,
         allocation
       });
@@ -77,12 +92,21 @@ export function accountsRouter(pool) {
         values.push(body.kind);
         fields.push(`kind = $${values.length}`);
       }
+      if (body.color !== undefined) {
+        const colorResult = parseColor(body.color);
+        if (!colorResult.ok) return res.status(400).json({ error: 'invalid_color' });
+        values.push(colorResult.value);
+        fields.push(`color = $${values.length}`);
+      }
       const hasAllocation =
         body.allocation !== null &&
         body.allocation !== undefined &&
         body.allocation !== '' &&
         Number.isFinite(Number(body.allocation));
       if (!fields.length && !hasAllocation) return res.status(400).json({ error: 'nothing to update' });
+      if (hasAllocation && body.month !== undefined && body.month !== '' && !validMonth(body.month)) {
+        return res.status(400).json({ error: 'invalid_month' });
+      }
 
       const client = await pool.connect();
       try {
@@ -110,7 +134,7 @@ export function accountsRouter(pool) {
         }
         if (hasAllocation) {
           const allocation = Math.max(0, Number(body.allocation));
-          const month = monthStart(body.month ?? normalizeMonth());
+          const month = monthStart(normalizeMonth(body.month));
           const budgetMonthId = await ensureBudgetMonth(client, req.household.id, month);
           await client.query(
             `insert into account_budgets (household_id, account_id, budget_month_id, allocation)

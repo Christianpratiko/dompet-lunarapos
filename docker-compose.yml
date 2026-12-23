@@ -1,4 +1,21 @@
 services:
+  db:
+    restart: unless-stopped
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dompet}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dompet}
+      POSTGRES_DB: ${POSTGRES_DB:-dompet}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/18/docker
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   ocr:
     restart: unless-stopped
     build:
@@ -11,11 +28,14 @@ services:
   app:
     restart: unless-stopped
     depends_on:
-      - ocr
+      db:
+        condition: service_healthy
+      ocr:
+        condition: service_started
     build:
       context: .
     environment:
-      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+      DATABASE_URL: ${DATABASE_URL:-postgres://dompet:dompet@db:5432/dompet?sslmode=disable}
       PORT: 3000
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
@@ -27,4 +47,5 @@ services:
     ports:
       - "3000:3000"
 
-
+volumes:
+  pgdata:

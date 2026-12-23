@@ -53,7 +53,7 @@ export async function upsertBudgetLine(db, budgetMonthId, categoryId, planned) {
   );
 }
 
-const MONTH_RE = /^\d{4}-\d{2}$/;
+const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Calendar date in the household's timezone (WIB), never the server's UTC date. */
@@ -73,9 +73,11 @@ export const validDate = (value) => {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
 };
 
-export const normalizeMonth = (v) => (MONTH_RE.test(String(v ?? '')) ? String(v) : todayJakarta().slice(0, 7));
+export const validMonth = (v) => MONTH_RE.test(String(v ?? ''));
 
-export const monthStart = (m) => `${normalizeMonth(m)}-01`;
+export const normalizeMonth = (v) => (validMonth(v) ? String(v) : todayJakarta().slice(0, 7));
+
+export const monthStart = (m) => `${m}-01`;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

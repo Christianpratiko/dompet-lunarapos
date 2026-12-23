@@ -305,6 +305,24 @@
   }
   .credit a { color: var(--fg-2); font-weight: 600; }
   .credit a:hover { color: var(--accent); }
+  @keyframes login-enter {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .brand-tile,
+    .login-title,
+    .login-lead,
+    .login-action,
+    .login-foot {
+      animation: login-enter var(--dur-med) var(--ease-out) both;
+    }
+    .brand-tile { animation-delay: 0ms; }
+    .login-title { animation-delay: 30ms; }
+    .login-lead { animation-delay: 60ms; }
+    .login-action { animation-delay: 90ms; }
+    .login-foot { animation-delay: 120ms; }
+  }
   @media (max-height: 32rem) {
     .login-main { justify-content: flex-start; padding-block-start: var(--space-2); }
   }

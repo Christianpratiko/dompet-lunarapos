@@ -153,4 +153,22 @@
     height: 28px;
     display: block;
   }
+
+  @keyframes showcase-enter {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .showcase-kicker,
+    .showcase-title,
+    .showcase-sub,
+    .invite-content {
+      animation: showcase-enter var(--dur-med) var(--ease-out) both;
+    }
+    .showcase-kicker { animation-delay: 0ms; }
+    .showcase-title { animation-delay: 50ms; }
+    .showcase-sub { animation-delay: 100ms; }
+    .invite-content { animation-delay: 150ms; }
+  }
 </style>

@@ -136,7 +136,7 @@ explicit message.
 
 Every transaction is an expense, so list rows render one shape: `−Rp 12.000`
 with a typographic minus and `--fg`. Income is a plan line, not a movement;
-balances use `formatBalance()` for the signed form (`−Rp` when negative).
+account usage renders unsigned as `Rp 12.000`.
 
 ### Gradient System
 
@@ -245,15 +245,35 @@ Reference values are CSS px at the default root size; implementation uses the
   `--elev-card` shadow (`.card` in `src/routes/styles/shared.css`, `.hero-card`
   in `src/routes/styles/home.css`); `.list-card` adds `--border-soft` row
   dividers and clips its children.
-- **Hero dashboard card:** white card holding the remaining balance, the
-  usage bar, and the three metric columns (`.metric`, `.metric-label`,
-  `.metric-value` in `src/routes/styles/home.css`).
+- **Hero dashboard card:** white card holding the month's usage (unsigned
+  total actual), the usage bar, and the three metric columns (`.metric`,
+  `.metric-label`, `.metric-value` in `src/routes/styles/home.css`).
 - **Account pager (Rekening):** one full-width card per account in a mandatory
   x-snap track (`.acct-carousel` in `src/routes/styles/accounts.css`). No peek
   of the next card: a swipe selects the card it lands on, and the pill dots
   (`.acct-dot`) below the track jump between accounts when there is more than
   one. The card focus ring is drawn inside (`outline-offset: -2px`) because the
-  track clips its children.
+  track clips its children. Each account may pick a card tint from six tokens
+  (`--card-tint-blue/green/amber/rose/violet/teal`); default cards stay `--bg`.
+  Tint applies to the inner `.acct-card`, never the snapped `.acct-slide`.
+  The compact card carries sisa anggaran, progress, and alokasi/terpakai;
+  the page has no heading because the dock marks the active tab. Below the
+  card sits one compact action strip with three pills: `+ Rekening` (primary),
+  `Default` (disabled/filled when the card is already default), and `Kelola`.
+- **Plan (Rencana):** no allocation brief or copy-plan action outside the empty
+  state; an empty month shows a compact `Salin Bulan Lalu` hint above the
+  sections.
+  Each list section has a single-line header (title, total, 32px add icon with
+  a 40px hit area) over a `.list-card` whose rows edit name/amount inline.
+  Family and account rows share the bottom `.list-card`; family is a full-row
+  button and logout stays a ghost pill. No page heading; the dock marks the tab.
+- **Family management sheet:** compact name card with an inline `Simpan`
+  button; member rows use a trailing role tag on the email line and a 30px
+  remove icon instead of a stacked text action. `+ Undang` sits in the members
+  header and opens a collapsible invite panel that generates the link on first
+  open, with `Salin` beside the URL. Leave/delete actions fold into a
+  `Keluar atau hapus keluarga` disclosure so destructive controls stay out of
+  the default scroll.
 - **Base primitives:** `.card` in `src/app.css` is the flat bordered panel;
   `.showcase` is the dark chapter used by onboarding/invite.
 - **Brand tile:** `72px` white square, `--border-soft`, `--radius-lg`, and

@@ -12,26 +12,38 @@
     color: var(--meta);
     box-shadow: var(--elev-card);
   }
-  /* One card per page: each slide snaps to the view's padding box, so the card
-     fills the content width and a swipe lands with no side gaps. */
+  .acct-stage { display: flex; flex-direction: column; gap: 8px; }
+  .acct-controls { display: flex; flex-direction: column; gap: 8px; }
+  /* One card per page: the scrollport spans the screen so cards clip at the
+     device edge while swiping, while each slide keeps the page's 16px side
+     margin around the card at rest. */
   .acct-carousel {
+    position: relative;
     display: flex;
     gap: 0;
+    margin-inline: -16px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
   }
   .acct-carousel::-webkit-scrollbar { display: none; }
-  .acct-card {
+  /* Snap element stays untransformed: WebKit computes snap areas from the
+     transformed box, so scaling the card itself shifts its snap position. */
+  .acct-slide {
     flex: 0 0 100%;
     min-width: 100%;
-    margin-inline-end: 12px;
+    padding-inline: 16px;
     scroll-snap-align: start;
     scroll-snap-stop: always;
+    display: flex;
+  }
+  .acct-card {
+    flex: 1;
+    min-width: 0;
     background: var(--bg);
     border-radius: var(--radius-lg);
-    padding: 20px;
+    padding: 16px;
     border: 1px solid color-mix(in srgb, var(--fg) 6%, transparent);
     box-shadow: var(--elev-card);
     text-align: left;
@@ -39,11 +51,15 @@
     flex-direction: column;
     justify-content: space-between;
   }
-  .acct-card:last-child { margin-inline-end: 0; }
   /* The track clips its children, so the ring is drawn inside the card. */
+  .acct-card.tint-blue { background: var(--card-tint-blue); }
+  .acct-card.tint-green { background: var(--card-tint-green); }
+  .acct-card.tint-amber { background: var(--card-tint-amber); }
+  .acct-card.tint-rose { background: var(--card-tint-rose); }
+  .acct-card.tint-violet { background: var(--card-tint-violet); }
+  .acct-card.tint-teal { background: var(--card-tint-teal); }
   .acct-card:focus-visible { outline-offset: -2px; }
-  .acct-card:not(.active) { opacity: 0.85; }
-  .acct-card { transition: opacity var(--dur-med) var(--ease-out); }
+  .acct-card { transform: scale(var(--card-scale, 1)); opacity: var(--card-opacity, 1); }
   .acct-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .acct-name { display: flex; align-items: center; gap: 8px; font-size: 0.8125rem; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .acct-default {
@@ -55,21 +71,29 @@
     color: var(--accent);
     background: color-mix(in srgb, var(--accent) 10%, transparent);
   }
-  .acct-main { display: block; margin-top: 12px; }
-  .acct-amount { display: block; margin-top: 2px; font-size: 1.5625rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; }
-  .acct-card .mini-bar { margin-top: 12px; }
+  .acct-main {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin-top: 8px;
+  }
+  .acct-balance { display: flex; flex-direction: column; min-width: 0; }
+  .acct-amount { display: block; margin-top: 2px; font-size: 1.375rem; font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; white-space: nowrap; }
+  .acct-card .mini-bar { margin-top: 10px; }
   .acct-stats {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 8px;
-    padding-top: 12px;
-    margin-top: 16px;
+    padding-top: 10px;
+    margin-top: 10px;
     border-top: 1px solid var(--border-soft);
   }
   .acct-stats > span { display: flex; flex-direction: column; }
   .acct-stats .separated { border-left: 1px solid var(--border-soft); padding-left: 12px; }
   .acct-stats .row-amount { font-size: 0.75rem; }
-  .acct-dots { display: flex; justify-content: center; margin-top: -8px; }
+  .acct-dots { display: flex; justify-content: center; }
   .acct-dot {
     width: 18px;
     height: 24px;
@@ -89,18 +113,55 @@
   }
   .acct-dot.active::before { width: 18px; background: var(--accent); }
   @media (prefers-reduced-motion: reduce) {
-    .acct-card { transition: none; }
+    .acct-card:not(.active) { opacity: 0.85; }
+    .acct-card { transform: none; transition: none; }
     .acct-dot::before { transition: none; }
   }
-  .acct-toolbar { display: flex; justify-content: flex-end; gap: 8px; padding: 0 4px; }
-  .acct-toolbar .soft-link-btn:disabled { opacity: 0.5; cursor: default; }
+  .acct-actions {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr 1fr;
+    gap: 8px;
+  }
+  .acct-action {
+    min-block-size: 40px;
+    padding: 0 8px;
+    border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent);
+    border-radius: var(--radius-pill);
+    background: var(--bg);
+    color: var(--fg-2);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .acct-action svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .acct-action .spinner { width: 14px; height: 14px; flex: none; }
+  .acct-action.primary { background: var(--accent); color: var(--accent-on); border-color: transparent; }
+  .acct-action.is-default { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); border-color: transparent; }
+  .acct-action.is-default .icon-star { fill: currentColor; }
+  .acct-action:disabled { cursor: default; }
+  .acct-action:not(.is-default):disabled { opacity: 0.5; }
+  @media (hover: hover) {
+    .acct-action:not(.primary):not(.is-default):not(:disabled):hover { background: var(--surface-warm); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .acct-action { transition: background-color var(--dur-fast) var(--ease-out); }
+    /* Compose press feedback with the carousel's distance scale; mirror the
+       global rule's specificity so this wins over app.css. */
+    .acct-card:not(:disabled):not(.scrim):not(.scan-hit):not(.scan-drop):active {
+      transform: scale(calc(var(--card-scale, 1) * var(--press-scale)));
+    }
+  }
 
   .log-meta { display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: 0.6875rem; color: var(--meta); }
 
-  .account-total {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    padding: 0 4px;
-  }
-  .account-total-amount { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  /* ---- history link ---- */
+  .history-all-btn { margin-top: 2px; }
+  .history-filters { padding: 0; }
+  .history-filters .form-row { padding: 13px 16px; }
+  .history-filters .form-row + .form-row { border-top: 1px solid var(--border-soft); }
+  .history-error { margin: 0; }

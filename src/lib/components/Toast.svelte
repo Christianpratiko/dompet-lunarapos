@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { toast } from '$lib/stores/toast.svelte';
+  import { hideToast, toast } from '$lib/stores/toast.svelte';
   import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
 
   // Sliding along Y only: keep the horizontal centering transform in the
@@ -10,6 +10,13 @@
       easing: easeAppleOut,
       css: (t: number) => `opacity:${t};transform:translate(-50%, ${(1 - t) * y}px)`
     };
+  }
+
+  function runAction() {
+    const action = toast.action;
+    hideToast();
+    if (!action) return;
+    setTimeout(() => action.onClick(), 0);
   }
 </script>
 
@@ -23,5 +30,31 @@
   >
     <span class="toast-dot" aria-hidden="true"></span>
     {toast.text}
+    {#if toast.action}
+      <button class="toast-action" type="button" onclick={runAction}>{toast.action.label}</button>
+    {/if}
   </div>
 {/if}
+
+<style>
+  .toast-action {
+    margin-left: 4px;
+    padding: 2px 6px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .toast-action:hover {
+    color: color-mix(in srgb, currentColor 80%, transparent);
+  }
+  .toast-action:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+</style>

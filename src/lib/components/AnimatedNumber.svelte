@@ -5,16 +5,19 @@
 
   let {
     value,
-    format = formatNumber
+    format = formatNumber,
+    animateOnMount = false
   }: {
     value: number;
     format?: (n: number) => string;
+    animateOnMount?: boolean;
   } = $props();
 
   const DURATION = 280;
 
-  // Initial render shows the value immediately; no count-up on mount.
-  let display = $state(untrack(() => value));
+  // Count up from 0 on mount only when requested and motion is allowed;
+  // otherwise initial render shows the value immediately.
+  let display = $state(untrack(() => (animateOnMount && !prefersReducedMotion() ? 0 : value)));
   let raf = 0;
 
   $effect(() => {

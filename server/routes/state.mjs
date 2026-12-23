@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { money, normalizeMonth, monthStart, toTx } from '../db.mjs';
+import { money, normalizeMonth, monthStart, validMonth, toTx } from '../db.mjs';
 import { requireUser } from '../auth.mjs';
 import { ensureUserHousehold } from '../households.mjs';
 
@@ -19,6 +19,9 @@ export function stateRouter(pool) {
   /** Everything the client needs for one month, in one round trip. */
   r.get('/state', requireUserCtx, async (req, res, next) => {
     try {
+      if (req.query.month !== undefined && req.query.month !== '' && !validMonth(req.query.month)) {
+        return res.status(400).json({ error: 'invalid_month' });
+      }
       const month = normalizeMonth(req.query.month);
       const household = await ensureUserHousehold(pool, req.user);
       if (!household) {
@@ -45,7 +48,7 @@ export function stateRouter(pool) {
                and t.occurred_on >= $2::date and t.occurred_on < ($2::date + interval '1 month')
              group by t.account_id
            )
-           select a.id, a.name, a.kind, -coalesce(sp.total, 0) as balance
+           select a.id, a.name, a.kind, a.color, -coalesce(sp.total, 0) as balance
            from accounts a
            left join spent sp on sp.id = a.id
            where a.household_id = $1 and a.archived = false
@@ -116,6 +119,7 @@ export function stateRouter(pool) {
           id: a.id,
           name: a.name,
           kind: a.kind,
+          color: a.color ?? null,
           balance: money(a.balance),
           allocation: allocationByAccount.get(a.id) ?? 0
         })),

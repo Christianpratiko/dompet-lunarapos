@@ -1,53 +1,76 @@
 <script lang="ts">
+  import { fly } from 'svelte/transition';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+
   let {
-    title,
     monthText,
+    isCurrentMonth = true,
     busy = false,
-    showInstall = false,
-    onInstall,
-    reloading = false,
-    onReload,
+    aiOpen = false,
+    monthOpen = false,
+    onAi,
+    onToday,
     onPrev,
     onNext,
     onPickMonth
   }: {
-    title: string;
     monthText: string;
+    isCurrentMonth?: boolean;
     busy?: boolean;
-    showInstall?: boolean;
-    onInstall?: () => void;
-    reloading?: boolean;
-    onReload?: () => void;
+    aiOpen?: boolean;
+    monthOpen?: boolean;
+    onAi?: () => void;
+    onToday: () => void;
     onPrev: () => void;
     onNext: () => void;
     onPickMonth: () => void;
   } = $props();
+
+  const reducedMotion = prefersReducedMotion();
+  const monthMotion = { duration: reducedMotion ? 0 : 150, easing: easeAppleOut };
 </script>
 
 <header class="topbar">
-  <span class="view-title">{title}</span>
   <div class="topbar-actions">
-    {#if onReload}
-      <button type="button" class="install-btn" onclick={onReload} disabled={reloading} aria-label="Muat ulang aplikasi" title="Muat ulang aplikasi">
-        <svg viewBox="0 0 24 24" aria-hidden="true" class:reload-spin={reloading}><path d="M20 12a8 8 0 11-2.34-5.66M20 4v5h-5" /></svg>
+    {#if onAi}
+      <button
+        type="button"
+        class="install-btn ai-btn"
+        onclick={onAi}
+        aria-label="Asisten AI"
+        title="Asisten AI"
+        aria-haspopup="dialog"
+        aria-expanded={aiOpen}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3zM19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" /></svg>
       </button>
     {/if}
-    {#if showInstall}
-      <button type="button" class="install-btn" onclick={onInstall} aria-label="Install aplikasi" title="Install aplikasi">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" /></svg>
+    {#if !isCurrentMonth}
+      <button type="button" class="today-btn" onclick={onToday} disabled={busy} aria-label="Kembali ke bulan ini">
+        Bulan ini
       </button>
     {/if}
     <div class="month-pill" role="group" aria-label="Pilih bulan" aria-busy={busy}>
-    <button type="button" class="month-arrow" aria-label="Bulan sebelumnya" onclick={onPrev} disabled={busy}>
-      <svg viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7" /></svg>
-    </button>
-    <button type="button" class="month-label" onclick={onPickMonth} aria-label="Pilih bulan dan tahun" disabled={busy}>
-      <span>{monthText}</span>
-      <svg viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7" /></svg>
-    </button>
-    <button type="button" class="month-arrow" aria-label="Bulan berikutnya" onclick={onNext} disabled={busy}>
-      <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
-    </button>
+      <button type="button" class="month-arrow" aria-label="Bulan sebelumnya" onclick={onPrev} disabled={busy}>
+        <svg viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7" /></svg>
+      </button>
+      <button
+        type="button"
+        class="month-label"
+        onclick={onPickMonth}
+        aria-label="Pilih bulan dan tahun, aktif {monthText}"
+        aria-haspopup="dialog"
+        aria-expanded={monthOpen}
+        disabled={busy}
+      >
+        {#key monthText}
+          <span in:fly={{ y: 2.5, opacity: 0, ...monthMotion }}>{monthText}</span>
+        {/key}
+        <svg viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7" /></svg>
+      </button>
+      <button type="button" class="month-arrow" aria-label="Bulan berikutnya" onclick={onNext} disabled={busy}>
+        <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
+      </button>
     </div>
   </div>
 </header>

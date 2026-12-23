@@ -1,9 +1,12 @@
 export type CategoryGroup = 'income' | 'fixed' | 'variable';
 
+export type AccountColor = 'blue' | 'green' | 'amber' | 'rose' | 'violet' | 'teal';
+
 export interface Account {
   id: string;
   name: string;
   kind: 'cash' | 'bank' | 'ewallet' | 'savings';
+  color: AccountColor | null;
   /** Month balance: every movement booked to this account in the loaded month. */
   balance: number;
   /** Monthly envelope: how much of this account is planned for the loaded month. */
@@ -25,6 +28,31 @@ export interface Transaction {
   accountId: string;
   categoryId?: string;
   note?: string;
+  /** Optimistic row queued in the offline outbox until the server confirms it. */
+  pending?: boolean;
+}
+
+export interface TxPatch {
+  amount?: number;
+  accountId?: string;
+  categoryId?: string | null;
+  note?: string | null;
+  occurredOn?: string;
+}
+
+export interface HistoryTransaction extends Transaction {
+  accountName: string;
+  categoryName?: string;
+}
+
+export interface HistoryQuery {
+  from?: string;
+  to?: string;
+  accountId?: string;
+  categoryId?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
 }
 
 type HouseholdRole = 'owner' | 'member';
@@ -76,6 +104,27 @@ export interface ReceiptSuggestion {
   category: string;
   note: string;
   date: string;
+}
+
+export interface PlanSuggestionItem {
+  name: string;
+  amount: number;
+}
+
+export interface PlanSuggestion {
+  note: string;
+  income: PlanSuggestionItem[];
+  fixed: PlanSuggestionItem[];
+  variable: PlanSuggestionItem[];
+}
+
+export type AiIntent = 'transaction' | 'plan' | 'summary' | 'chat';
+
+export interface AiChatResponse {
+  intent: AiIntent;
+  reply: string;
+  transaction?: ReceiptSuggestion;
+  plan?: PlanSuggestion;
 }
 
 /** Account a new entry should start on: the user's default, else the first active one. */

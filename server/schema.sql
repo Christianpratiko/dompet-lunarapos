@@ -41,6 +41,7 @@ create table if not exists household_members (
   primary key (household_id, user_id)
 );
 
+
 create table if not exists household_invites (
   token text primary key,
   household_id uuid not null references households(id) on delete cascade,
@@ -59,9 +60,11 @@ create table if not exists accounts (
   household_id uuid not null references households(id) on delete cascade,
   name text not null,
   kind text not null check (kind in ('cash','bank','ewallet','savings')),
+  color text,
   archived bool not null default false
 );
 alter table accounts add column if not exists household_id uuid references households(id) on delete cascade;
+alter table accounts add column if not exists color text;
 -- Preferred account for new transactions, per user (accounts are shared by the household).
 alter table users add column if not exists default_account_id uuid references accounts(id) on delete set null;
 

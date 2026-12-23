@@ -1,21 +1,28 @@
   /* ---- plan ---- */
-  .zero-card {
-    background: var(--bg);
-    border-radius: var(--radius-lg);
-    padding: 16px;
-    box-shadow: var(--elev-card);
-    border: 1px solid color-mix(in srgb, var(--fg) 4%, transparent);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .zero-sub { display: block; margin-top: 2px; font-size: 0.75rem; font-weight: 500; color: var(--success); }
-  .zero-sub.blue { color: var(--accent); }
-  .zero-sub.red { color: var(--danger); }
-  .plan-head { align-items: center; }
-  .plan-total { display: block; font-size: 0.6875rem; font-weight: 600; color: var(--meta); margin-top: 2px; }
+  .plan-head { align-items: center; gap: 8px; }
+  .plan-head h2 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .plan-total { flex: none; font-size: 0.75rem; font-weight: 600; color: var(--meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .plan-total.green { color: var(--success); }
+  .plan-add-btn {
+    position: relative;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .plan-add-btn::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; }
+  .plan-add-btn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .plan-add-btn:disabled { opacity: 0.5; cursor: default; }
+  @media (hover: hover) {
+    .plan-add-btn:not(:disabled):hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  }
   .editor-card .row { padding: 10px 12px 10px 16px; }
   .editor-card .row + .row { border-top: 1px solid var(--border-soft); }
   .inline-name {
@@ -87,16 +94,54 @@
     .inline-amount.as-text { transition: none; }
   }
 
-  .account-card {
+  .settings-row {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    padding: 11px 14px 11px 16px;
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 16px 0 0;
-    border-top: 1px solid var(--border-soft);
-    margin-top: 4px;
+    gap: 10px;
+    text-align: left;
+    color: var(--fg);
   }
-  .avatar { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; flex: none; background: var(--surface-warm); }
+  .settings-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+  }
+  .settings-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .settings-chev { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--meta); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .settings-row:disabled { opacity: 0.55; cursor: default; }
+  .settings-row .row-title { font-size: 0.8125rem; }
+  .settings-row .row-sub,
+  .account-who .row-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @media (hover: hover) {
+    .settings-row:not(:disabled):hover { background: var(--surface-warm); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .settings-row { transition: background-color var(--dur-fast) var(--ease-out); }
+  }
+  .account-row { padding: 10px 12px 10px 16px; gap: 10px; }
+  .avatar { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex: none; background: var(--surface-warm); }
   .avatar.fallback { display: inline-flex; align-items: center; justify-content: center; font-weight: 600; color: var(--muted); }
   .account-who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-  .account-who strong { font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .account-who strong { font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+
+  /* ---- empty plan hint + export ---- */
+  .plan-empty-hint {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .plan-empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .plan-empty-actions .ghost-pill { flex: 1 1 auto; }
+  .export-row { align-items: center; gap: 10px; }
+  .export-btn { flex: none; padding: 8px 12px; font-size: 0.75rem; }

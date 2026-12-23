@@ -20,6 +20,14 @@
   --warning: #ff9f0a;
   --danger: #ff3b30;
 
+  /* account card tints (readable with --fg) */
+  --card-tint-blue: #cfe3ff;
+  --card-tint-green: #cdeed6;
+  --card-tint-amber: #ffe3b3;
+  --card-tint-rose: #ffd3dc;
+  --card-tint-violet: #e2d4ff;
+  --card-tint-teal: #c6eef0;
+
   /* dark chapter */
   --ink: #000000;
 
@@ -78,12 +86,21 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 html {
+  height: 100%;
+  overscroll-behavior: none;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
 }
 
+/* iOS standalone PWAs rubber-band the document on pull even when the shell
+   owns all scrolling. Lock the body to the viewport so the bounce stops. */
 body {
+  position: fixed;
+  inset: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
   margin: 0;
   font-family: var(--font-body);
   font-size: var(--fs-body);
@@ -118,8 +135,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
    The :not() chain raises specificity above component rules so it wins. */
 @media (hover: none) and (pointer: coarse) {
   input:not([type='checkbox']):not([type='radio']):not([type='file']),
-  select,
-  textarea {
+  select:not([multiple]):not([size]),
+  textarea:not([readonly]):not([disabled]) {
     font-size: 1rem;
   }
 }
@@ -127,6 +144,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 
 @media (prefers-reduced-motion: no-preference) {
+  :is(.field-error, .form-error, .login-error, .action-error) {
+    animation: error-in var(--dur-fast) var(--ease-out) both;
+  }
+  @keyframes error-in {
+    from { opacity: 0; transform: translateY(-2px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
   :where(button, a.btn, .acct-card):not(:disabled):not(.scrim):not(.scan-hit):not(.scan-drop) {
     transition: transform var(--dur-fast) var(--ease-out);
   }
@@ -237,7 +261,7 @@ button { cursor: pointer; }
 .auth-shell {
   overflow-x: hidden;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
   scrollbar-width: none;
   container-type: inline-size;
 }

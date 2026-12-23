@@ -1,14 +1,17 @@
 <script lang="ts">
   import '../styles/index.css';
-  import { onMount, setContext } from 'svelte';
+  import { onDestroy, onMount, setContext } from 'svelte';
+  import { fade } from 'svelte/transition';
   import { goto, preloadCode } from '$app/navigation';
   import { navigating, page } from '$app/state';
-  import { budget, load, retryLoad } from '$lib/stores/budget.svelte';
+  import { budget, load, retryLoad, syncPending } from '$lib/stores/budget.svelte';
+  import { initOutbox, outbox } from '$lib/stores/outbox.svelte';
   import { network } from '$lib/stores/network.svelte';
   import { signOut } from '$lib/stores/auth.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
-  import { canInstall, hardReload, promptInstall } from '$lib/stores/pwa.svelte';
-  import { monthLabel, shiftMonth } from '$lib/money';
+  import { clearAssistant } from '$lib/stores/assistant.svelte';
+  import { hardReload, promptInstall, shouldOfferInstall } from '$lib/stores/pwa.svelte';
+  import { currentMonth, monthLabel, shiftMonth } from '$lib/money';
   import AppHeader from '$lib/components/AppHeader.svelte';
   import TabBar from '$lib/components/TabBar.svelte';
   import Toast from '$lib/components/Toast.svelte';
@@ -16,16 +19,20 @@
   import DetailSheet from '$lib/components/sheets/DetailSheet.svelte';
   import AddTransactionSheet from '$lib/components/sheets/AddTransactionSheet.svelte';
   import PlanItemSheet from '$lib/components/sheets/PlanItemSheet.svelte';
+  import AssistantSheet from '$lib/components/sheets/AssistantSheet.svelte';
+  import PlanApplySheet from '$lib/components/sheets/PlanApplySheet.svelte';
   import AccountSheet from '$lib/components/sheets/AccountSheet.svelte';
   import AccountEditSheet from '$lib/components/sheets/AccountEditSheet.svelte';
   import FixedActualSheet from '$lib/components/sheets/FixedActualSheet.svelte';
+  import EditTransactionSheet from '$lib/components/sheets/EditTransactionSheet.svelte';
   import MonthSheet from '$lib/components/sheets/MonthSheet.svelte';
   import FamilySheet from '$lib/components/sheets/FamilySheet.svelte';
   import InstallSheet from '$lib/components/sheets/InstallSheet.svelte';
   import OnboardingView from '$lib/components/views/OnboardingView.svelte';
-  import { TABS, tabPath, tabTitle } from '$lib/tabs';
+  import { prefersReducedMotion } from '$lib/motion';
+  import { TABS, tabPath } from '$lib/tabs';
   import type { Shell } from '$lib/shell';
-  import type { Category, CategoryGroup } from '$lib/types';
+  import type { Category, CategoryGroup, PlanSuggestion, ReceiptSuggestion, Transaction } from '$lib/types';
 
   let { children } = $props();
 
@@ -36,7 +43,12 @@
   let addOpen = $state(false);
   let addPrefillCategory = $state('');
   let fixedId = $state('');
+  let editTx = $state<Transaction | null>(null);
+  let syncingPending = $state(false);
   let planOpen = $state(false);
+  let aiOpen = $state(false);
+  let addSuggestion = $state<ReceiptSuggestion | null>(null);
+  let planApply = $state<PlanSuggestion | null>(null);
   let planType = $state<CategoryGroup>('variable');
   let accountOpen = $state(false);
   let accountEditId = $state<string | null>(null);
@@ -47,14 +59,29 @@
 
   const data = $derived(budget.state);
   const activeDetail = $derived(data.categories.find((c) => c.id === detailCatId) ?? null);
-  const showInstall = $derived(canInstall());
+  const showInstall = $derived(shouldOfferInstall());
   const editAccount = $derived(data.accounts.find((a) => a.id === accountEditId) ?? null);
   const fixedCat = $derived(data.categories.find((c) => c.id === fixedId) ?? null);
   const monthText = $derived(monthLabel(data.month));
+  const isCurrentMonth = $derived(data.month === currentMonth());
   const currentTab = $derived(tabPath(page.url.pathname));
-  const viewTitle = $derived(tabTitle(page.url.pathname));
   // True while SvelteKit fetches the target route's code chunk (slow links).
   const navBusy = $derived(navigating.to !== null);
+  const sheetOpen = $derived(
+    detailCatId !== null ||
+      addOpen ||
+      planOpen ||
+      aiOpen ||
+      accountOpen ||
+      accountEditId !== null ||
+      fixedId !== '' ||
+      editTx !== null ||
+      monthOpen ||
+      familyOpen ||
+      installOpen
+  );
+  const reducedMotion = prefersReducedMotion();
+  const skeletonMotion = { duration: reducedMotion ? 0 : 150 };
 
   // Keyed view: tab switches enter vertically, month changes slide sideways in
   // the direction of travel. Computed before DOM updates so the keyed block
@@ -79,6 +106,9 @@
     loggingOut: false,
     openAdd,
     openAddForCategory,
+    openEditTx: (tx: Transaction) => {
+      editTx = tx;
+    },
     openFixed: (cat: Category) => {
       fixedId = cat.id;
     },
@@ -98,13 +128,27 @@
     openEditAccount: (accountId: string) => {
       accountEditId = accountId;
     },
+    isReloading: () => reloading,
+    isInstallAvailable: () => showInstall,
+    handleInstall,
+    handleReload,
     handleLogout
   });
 
   setContext<Shell>('shell', shell);
 
+  let cleanupOutbox: (() => void) | null = null;
+  onDestroy(() => {
+    cleanupOutbox?.();
+    cleanupOutbox = null;
+  });
+
   onMount(() => {
     load();
+    cleanupOutbox = initOutbox(async () => {
+      await syncPending();
+      showToast('Transaksi tertunda terkirim');
+    });
     // Tab pages are lazily loaded chunks: warm them so a slow connection
     // doesn't stall the tab switch after the first tap.
     for (const t of TABS) {
@@ -127,7 +171,13 @@
     if (await load(month)) showToast(monthLabel(month));
   }
 
+  async function goToCurrentMonth() {
+    const target = currentMonth();
+    if (await load(target)) showToast(monthLabel(target));
+  }
+
   function openAdd(prefillCategory?: string) {
+    addSuggestion = null;
     addPrefillCategory = prefillCategory ?? '';
     addOpen = true;
   }
@@ -161,16 +211,46 @@
     }
   }
 
+  async function flushPending() {
+    if (syncingPending || outbox.flushing) return;
+    syncingPending = true;
+    try {
+      const ok = await syncPending();
+      if (ok) showToast('Perubahan terkirim');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal mengirim perubahan.', 'error');
+    } finally {
+      syncingPending = false;
+    }
+  }
+
   function handleHouseholdChanged() {
     shell.activeAccountId = null;
     detailCatId = null;
     addOpen = false;
     fixedId = '';
+    editTx = null;
     planOpen = false;
+    aiOpen = false;
+    addSuggestion = null;
+    planApply = null;
+    clearAssistant();
     accountOpen = false;
     accountEditId = null;
     monthOpen = false;
     if (page.url.pathname !== '/') goto('/', { replaceState: true });
+  }
+
+  function handleAiTransaction(s: ReceiptSuggestion) {
+    aiOpen = false;
+    addSuggestion = s;
+    addPrefillCategory = '';
+    addOpen = true;
+  }
+
+  function handleAiPlan(p: PlanSuggestion) {
+    aiOpen = false;
+    planApply = p;
   }
 
   async function handleLogout() {
@@ -186,33 +266,36 @@
     } finally {
       shell.loggingOut = false;
     }
+    clearAssistant();
   }
 </script>
 
 <svelte:head><title>Dompet Lunara - by LunaraPOS</title></svelte:head>
 
 {#snippet skeleton()}
-  <div class="view" role="status" aria-label="Memuat data">
-    <div class="hero-card skeleton-card" aria-hidden="true">
-      <span class="sk sk-short"></span>
-      <span class="sk sk-xl"></span>
-      <span class="sk sk-bar"></span>
-      <div class="sk-metrics">
-        <span class="sk sk-metric"></span>
-        <span class="sk sk-metric"></span>
-        <span class="sk sk-metric"></span>
-      </div>
-    </div>
-    <span class="sk sk-title" aria-hidden="true"></span>
-    <div class="list-card" aria-hidden="true">
-      {#each Array(4) as _}
-        <div class="sk-row">
-          <span class="sk sk-row-main"></span>
-          <span class="sk sk-row-amount"></span>
+  <div class="sk-layer" role="status" aria-label="Memuat data" out:fade={skeletonMotion}>
+    <div class="view">
+      <div class="hero-card skeleton-card" aria-hidden="true">
+        <span class="sk sk-short"></span>
+        <span class="sk sk-xl"></span>
+        <span class="sk sk-bar"></span>
+        <div class="sk-metrics">
+          <span class="sk sk-metric"></span>
+          <span class="sk sk-metric"></span>
+          <span class="sk sk-metric"></span>
         </div>
-      {/each}
+      </div>
+      <span class="sk sk-title" aria-hidden="true"></span>
+      <div class="list-card" aria-hidden="true">
+        {#each Array(4) as _}
+          <div class="sk-row">
+            <span class="sk sk-row-main"></span>
+            <span class="sk sk-row-amount"></span>
+          </div>
+        {/each}
+      </div>
+      <span class="sr-only">Memuat data…</span>
     </div>
-    <span class="sr-only">Memuat data…</span>
   </div>
 {/snippet}
 
@@ -220,16 +303,16 @@
   <div class="app-shell">
     {#if !budget.loaded || data.household}
       <AppHeader
-        title={viewTitle}
         {monthText}
+        {isCurrentMonth}
         busy={budget.loading}
-        showInstall={showInstall}
-        onInstall={handleInstall}
-        {reloading}
-        onReload={handleReload}
+        monthOpen={monthOpen}
+        aiOpen={aiOpen}
+        onToday={goToCurrentMonth}
         onPrev={() => changeMonth(-1)}
         onNext={() => changeMonth(1)}
         onPickMonth={() => (monthOpen = true)}
+        onAi={data.household ? () => (aiOpen = true) : undefined}
       />
     {/if}
 
@@ -255,32 +338,46 @@
           <button type="button" class="primary-btn" onclick={() => retryLoad()}>Coba Lagi</button>
         </div>
       {:else}
-        {#key viewKey}
-          <div
-            class="view-stage"
-            class:route-in={viewAnim === 'route'}
-            class:month-next={viewAnim === 'next'}
-            class:month-prev={viewAnim === 'prev'}
-          >
-            {#if budget.error}
-              <div class="error-banner" role="alert">
-                <span>Gagal memuat data: {budget.error}</span>
-                <button type="button" onclick={() => retryLoad()} disabled={budget.loading}>Coba lagi</button>
-              </div>
-            {/if}
-
-            {#if !data.household}
-              <OnboardingView onLogout={handleLogout} loggingOut={shell.loggingOut} />
-            {:else}
-              {@render children()}
-            {/if}
+        {#if outbox.ops.length > 0}
+          <div class="outbox-banner" role="status" aria-live="polite">
+            <span>{outbox.ops.length} perubahan menunggu koneksi</span>
+            <button type="button" onclick={flushPending} disabled={outbox.flushing || syncingPending}>
+              {#if outbox.flushing || syncingPending}
+                <span class="spinner" aria-hidden="true"></span>
+              {/if}
+              Kirim sekarang
+            </button>
           </div>
-        {/key}
+        {/if}
+        <div class="view-stack">
+          {#key viewKey}
+            <div
+              class="view-stage"
+              class:route-in={viewAnim === 'route'}
+              class:month-next={viewAnim === 'next'}
+              class:month-prev={viewAnim === 'prev'}
+              out:fade={{ duration: reducedMotion ? 0 : 120 }}
+            >
+              {#if budget.error}
+                <div class="error-banner" role="alert">
+                  <span>Gagal memuat data: {budget.error}</span>
+                  <button type="button" onclick={() => retryLoad()} disabled={budget.loading}>Coba lagi</button>
+                </div>
+              {/if}
+
+              {#if !data.household}
+                <OnboardingView onLogout={handleLogout} loggingOut={shell.loggingOut} />
+              {:else}
+                {@render children()}
+              {/if}
+            </div>
+          {/key}
+        </div>
       {/if}
     </main>
 
     {#if data.household}
-      <TabBar tab={currentTab} onAdd={() => openAdd()} />
+      <TabBar tab={currentTab} open={sheetOpen} onAdd={() => openAdd()} />
       {#if navBusy}
         <div class="nav-loading" role="status" aria-live="polite">
           <span class="nav-spinner" aria-hidden="true"></span>
@@ -290,10 +387,22 @@
     {/if}
 
     {#if activeDetail}
-      <DetailSheet category={activeDetail} onClose={() => (detailCatId = null)} onAdd={openAddForCategory} />
+      <DetailSheet
+        category={activeDetail}
+        onClose={() => (detailCatId = null)}
+        onAdd={openAddForCategory}
+        onEdit={(tx) => (editTx = tx)}
+      />
+    {/if}
+    {#if editTx}
+      <EditTransactionSheet transaction={editTx} onClose={() => (editTx = null)} />
     {/if}
     {#if addOpen}
-      <AddTransactionSheet prefillCategory={addPrefillCategory} onClose={() => (addOpen = false)} />
+      <AddTransactionSheet
+        prefillCategory={addPrefillCategory}
+        suggestion={addSuggestion}
+        onClose={() => { addOpen = false; addSuggestion = null; }}
+      />
     {/if}
     {#if planOpen}
       <PlanItemSheet type={planType} onClose={() => (planOpen = false)} />
@@ -305,7 +414,7 @@
       <AccountEditSheet account={editAccount} onClose={() => (accountEditId = null)} onDeleted={() => (shell.activeAccountId = null)} />
     {/if}
     {#if fixedCat}
-      <FixedActualSheet category={fixedCat} onClose={() => (fixedId = '')} />
+      <FixedActualSheet category={fixedCat} onClose={() => (fixedId = '')} onAddPayment={(categoryId) => openAdd(`fixed:${categoryId}`)} />
     {/if}
     {#if monthOpen}
       <MonthSheet currentMonth={data.month} onClose={() => (monthOpen = false)} onSelect={changeMonthTo} />
@@ -315,6 +424,12 @@
     {/if}
     {#if installOpen}
       <InstallSheet onClose={() => (installOpen = false)} />
+    {/if}
+    {#if planApply}
+      <PlanApplySheet suggestion={planApply} onClose={() => (planApply = null)} />
+    {/if}
+    {#if aiOpen}
+      <AssistantSheet onClose={() => (aiOpen = false)} onTransaction={handleAiTransaction} onPlan={handleAiPlan} />
     {/if}
     <ConfirmSheet />
   </div>

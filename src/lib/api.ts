@@ -1,14 +1,19 @@
 import type {
   Account,
+  AiChatResponse,
   Category,
   CategoryGroup,
   HouseholdRef,
   HouseholdWithMembers,
   InviteInfo,
-  ReceiptSuggestion,
-  Transaction
+  HistoryQuery,
+  HistoryTransaction,
+  Transaction,
+  TxPatch
 } from './types';
 import { trackRequest } from './stores/network.svelte';
+
+export class NetworkError extends Error {}
 
 interface StateResponse {
   month: string;
@@ -20,6 +25,50 @@ interface StateResponse {
   transactions: Transaction[];
 }
 
+/** Maps a non-ok response to the user-facing Error shared by req and downloadExport. */
+async function errorFromResponse(res: Response): Promise<Error> {
+  let code = '';
+  try {
+    const body = (await res.json()) as { error?: unknown };
+    if (typeof body?.error === 'string') code = body.error;
+  } catch {
+    // Non-JSON error response; fall through to status-based messages.
+  }
+  if (res.status === 401) return new Error('Sesi berakhir. Silakan masuk lagi.');
+  if (code === 'already_in_household') {
+    return new Error('Anda sudah tergabung di satu keluarga. Keluar dulu untuk bergabung ke keluarga lain.');
+  }
+  if (code === 'cannot_leave_only_member') return new Error('Pemilik tunggal tidak bisa keluar dari keluarga.');
+  if (code === 'owner_only') return new Error('Hanya pemilik keluarga yang bisa melakukan ini.');
+  if (code === 'invite_used') return new Error('Undangan ini sudah pernah dipakai.');
+  if (code === 'invite_expired') return new Error('Undangan sudah kedaluwarsa.');
+  if (code === 'invite_not_found') return new Error('Undangan tidak ditemukan.');
+  if (code === 'no_household') return new Error('Buat atau gabung keluarga terlebih dahulu.');
+  if (code === 'ai_not_configured') return new Error('Fitur AI belum dikonfigurasi di server.');
+  if (code === 'ai_failed') return new Error('Gagal menganalisis. Coba lagi.');
+  if (code === 'ocr_failed') return new Error('Layanan OCR sedang bermasalah. Coba lagi.');
+  if (code === 'ocr_empty') return new Error('Teks struk tidak terbaca. Coba foto ulang dengan lebih jelas.');
+  if (code === 'no_categories') return new Error('Buat pos anggaran di Rencana dulu sebelum memakai AI.');
+  if (code === 'rate_limited' || res.status === 429) return new Error('Terlalu banyak permintaan AI. Coba lagi sebentar lagi.');
+  if (code === 'invalid_image') return new Error('Gambar tidak valid. Gunakan foto JPG, PNG, atau WebP.');
+  if (code === 'invalid_text') return new Error('Teks kosong. Tempel struk, pesan, atau catatan pengeluaran.');
+  if (code === 'empty_state') return new Error('Belum ada data anggaran untuk bulan ini.');
+  if (code === 'invalid_plan') return new Error('Rencana dari AI tidak valid. Coba lagi.');
+  if (code === 'image_too_large' || res.status === 413) return new Error('Ukuran gambar terlalu besar.');
+  if (code === 'invalid_month') return new Error('Bulan tidak valid.');
+  if (code === 'invalid_date') return new Error('Tanggal tidak valid.');
+  if (code === 'invalid_format') return new Error('Format tidak valid.');
+  if (code === 'invalid_id') return new Error('ID tidak valid.');
+  if (code === 'income_category') return new Error('Kategori pemasukan tidak bisa dipakai untuk transaksi.');
+  if (code === 'transaction_deleted') return new Error('Transaksi ini sudah dihapus.');
+  if (code === 'actual_below_recorded') {
+    return new Error('Total terbayar tidak boleh lebih kecil dari pembayaran yang sudah dicatat.');
+  }
+  if (res.status === 404) return new Error('Data tidak ditemukan.');
+  if (res.status >= 500) return new Error('Server sedang bermasalah. Coba lagi.');
+  return new Error('Permintaan tidak valid.');
+}
+
 async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return trackRequest(async () => {
     let res: Response;
@@ -29,41 +78,9 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
         headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) }
       });
     } catch {
-      throw new Error('Tidak dapat terhubung ke server. Periksa koneksi.');
+      throw new NetworkError('Tidak dapat terhubung ke server. Periksa koneksi.');
     }
-    if (!res.ok) {
-      let code = '';
-      try {
-        const body = (await res.json()) as { error?: unknown };
-        if (typeof body?.error === 'string') code = body.error;
-      } catch {
-        // Non-JSON error response; fall through to status-based messages.
-      }
-      if (res.status === 401) throw new Error('Sesi berakhir. Silakan masuk lagi.');
-      if (code === 'already_in_household') {
-        throw new Error('Anda sudah tergabung di satu keluarga. Keluar dulu untuk bergabung ke keluarga lain.');
-      }
-      if (code === 'cannot_leave_only_member') {
-        throw new Error('Pemilik tunggal tidak bisa keluar dari keluarga.');
-      }
-      if (code === 'owner_only') throw new Error('Hanya pemilik keluarga yang bisa melakukan ini.');
-      if (code === 'invite_used') throw new Error('Undangan ini sudah pernah dipakai.');
-      if (code === 'invite_expired') throw new Error('Undangan sudah kedaluwarsa.');
-      if (code === 'invite_not_found') throw new Error('Undangan tidak ditemukan.');
-      if (code === 'no_household') throw new Error('Buat atau gabung keluarga terlebih dahulu.');
-      if (code === 'ai_not_configured') throw new Error('Fitur AI belum dikonfigurasi di server.');
-      if (code === 'ai_failed') throw new Error('Gagal menganalisis. Coba lagi.');
-      if (code === 'ocr_failed') throw new Error('Layanan OCR sedang bermasalah. Coba lagi.');
-      if (code === 'ocr_empty') throw new Error('Teks struk tidak terbaca. Coba foto ulang dengan lebih jelas.');
-      if (code === 'no_categories') throw new Error('Buat pos anggaran di Rencana dulu sebelum memakai AI.');
-      if (code === 'rate_limited' || res.status === 429) throw new Error('Terlalu banyak permintaan AI. Coba lagi sebentar lagi.');
-      if (code === 'invalid_image') throw new Error('Gambar tidak valid. Gunakan foto JPG, PNG, atau WebP.');
-      if (code === 'invalid_text') throw new Error('Teks kosong. Tempel struk, pesan, atau catatan pengeluaran.');
-      if (code === 'image_too_large' || res.status === 413) throw new Error('Ukuran gambar terlalu besar.');
-      if (res.status === 404) throw new Error('Data tidak ditemukan.');
-      if (res.status >= 500) throw new Error('Server sedang bermasalah. Coba lagi.');
-      throw new Error('Permintaan tidak valid.');
-    }
+    if (!res.ok) throw await errorFromResponse(res);
     return (res.status === 204 ? undefined : await res.json()) as T;
   });
 }
@@ -71,13 +88,47 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   state: (month: string) => req<StateResponse>(`/api/state?month=${month}`),
 
-  scanReceipt: (body: { image: string; today: string }) =>
-    req<ReceiptSuggestion>('/api/ai/receipt', { method: 'POST', body: JSON.stringify(body) }),
-  analyzeText: (body: { text: string; today: string }) =>
-    req<ReceiptSuggestion>('/api/ai/text', { method: 'POST', body: JSON.stringify(body) }),
+  aiChat: (body: { text?: string; image?: string; month: string; today: string }) =>
+    req<AiChatResponse>('/api/ai/chat', { method: 'POST', body: JSON.stringify(body) }),
+  applyPlan: (body: { month: string; items: Array<{ group: CategoryGroup; name: string; amount: number }> }) =>
+    req<{ ok: boolean; count: number }>('/api/plan/apply', { method: 'POST', body: JSON.stringify(body) }),
   createTx: (body: Record<string, unknown>) =>
     req<Transaction>('/api/transactions', { method: 'POST', body: JSON.stringify(body) }),
   deleteTx: (id: string) => req<void>(`/api/transactions/${id}`, { method: 'DELETE' }),
+  updateTx: (id: string, body: TxPatch) =>
+    req<Transaction>(`/api/transactions/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+  restoreTx: (id: string) =>
+    req<Transaction>(`/api/transactions/${id}/restore`, { method: 'POST', body: JSON.stringify({}) }),
+  history: (params: HistoryQuery) => {
+    const sp = new URLSearchParams();
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') sp.set(key, String(value));
+    }
+    const qs = sp.toString();
+    return req<{ transactions: HistoryTransaction[]; total: number }>(
+      `/api/transactions${qs ? `?${qs}` : ''}`
+    );
+  },
+  downloadExport: async (
+    format: 'csv',
+    range?: { from?: string; to?: string }
+  ): Promise<{ blob: Blob; filename: string }> => {
+    const sp = new URLSearchParams({ format });
+    if (range?.from) sp.set('from', range.from);
+    if (range?.to) sp.set('to', range.to);
+    let res: Response;
+    try {
+      res = await fetch(`/api/export?${sp.toString()}`);
+    } catch {
+      throw new NetworkError('Tidak dapat terhubung ke server. Periksa koneksi.');
+    }
+    if (!res.ok) throw await errorFromResponse(res);
+    const blob = await res.blob();
+    const disposition = res.headers.get('content-disposition') ?? '';
+    const match = /filename="?([^";]+)"?/i.exec(disposition);
+    const filename = match?.[1] ?? `dompet-export.${format}`;
+    return { blob, filename };
+  },
 
   addCategory: (body: { name: string; group: CategoryGroup; planned: number; month: string }) =>
     req<Category>('/api/categories', { method: 'POST', body: JSON.stringify(body) }),
@@ -95,8 +146,11 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ actual, month, accountId })
     }),
-  copyMonth: (from: string, to: string) =>
-    req<{ ok: boolean }>('/api/months/copy', { method: 'POST', body: JSON.stringify({ from, to }) }),
+  copyMonth: (from: string, to: string, keepAmounts?: boolean) =>
+    req<{ ok: boolean }>('/api/months/copy', {
+      method: 'POST',
+      body: JSON.stringify({ from, to, keepAmounts })
+    }),
 
   createAccount: (body: {
     name: string;

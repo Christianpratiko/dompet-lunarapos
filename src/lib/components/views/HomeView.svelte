@@ -1,12 +1,13 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import { setFixedActual } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
-  import { categoryActual, budgetStatus, categoryProgress, totalAccountBalance } from '$lib/budget';
+  import { categoryActual, budgetStatus, categoryProgress, dailyPacing } from '$lib/budget';
   import type { PlanSummary } from '$lib/budget';
-  import { formatNumber } from '$lib/money';
+  import { formatNumber, todayISO, currentMonth } from '$lib/money';
   import type { BudgetState, Category } from '$lib/types';
 
   let {
@@ -27,6 +28,11 @@
 
   let homeFilter = $state<'all' | 'fixed' | 'variable'>('all');
   let busyFixedId = $state<string | null>(null);
+  let settledId = $state<string | null>(null);
+  let settleTimer: ReturnType<typeof setTimeout> | null = null;
+  onDestroy(() => {
+    if (settleTimer) clearTimeout(settleTimer);
+  });
 
   const reducedMotion = prefersReducedMotion();
   const sectionMotion = { duration: reducedMotion ? 0 : 240, easing: easeAppleOut };
@@ -35,16 +41,14 @@
   const segIndex = $derived(homeFilter === 'all' ? 0 : homeFilter === 'fixed' ? 1 : 2);
 
   const usageStatus = $derived(budgetStatus(summary.totalPlanned, summary.totalActual));
-  const accountBalance = $derived(totalAccountBalance(data.accounts));
+  const pacing = $derived(dailyPacing(data, todayISO()));
 
   const allocationBadge = $derived.by(() => {
+    if (data.month <= currentMonth()) return null;
     const s = summary;
-    if (s.balance < 0 || s.unallocated < 0) {
-      if (s.unallocated < 0) return { text: `Lebih ${formatNumber(Math.abs(s.unallocated))}`, tone: 'red' };
-      return { text: 'Melebihi Anggaran', tone: 'red' };
-    }
-    if (s.unallocated > 0) return { text: `Sisa alokasi ${formatNumber(s.unallocated)}`, tone: 'blue' };
-    return { text: 'Seimbang', tone: 'green' };
+    if (s.unallocated < 0) return { text: `Melebihi pemasukan ${formatNumber(Math.abs(s.unallocated))}`, tone: 'red' };
+    if (s.unallocated > 0) return { text: `Belum dialokasikan ${formatNumber(s.unallocated)}`, tone: 'blue' };
+    return null;
   });
 
   async function toggleFixed(cat: Category) {
@@ -53,8 +57,16 @@
     const paid = actual >= cat.planned;
     busyFixedId = cat.id;
     try {
-      await setFixedActual(cat.id, paid ? 0 : cat.planned);
+      await setFixedActual(cat.id, paid ? 0 : cat.planned, data.defaultAccountId ?? undefined);
       showToast(paid ? `${cat.name} diatur ulang` : `${cat.name} ditandai lunas`);
+      if (!paid && !reducedMotion) {
+        settledId = cat.id;
+        if (settleTimer) clearTimeout(settleTimer);
+        settleTimer = setTimeout(() => {
+          settledId = null;
+          settleTimer = null;
+        }, 300);
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal memperbarui status.', 'error');
     } finally {
@@ -66,11 +78,15 @@
 <section class="view">
   <div class="hero-card">
     <div class="hero-top">
-      <span class="muted-small">Saldo Rekening</span>
-      <span class="badge {allocationBadge.tone}">{allocationBadge.text}</span>
+      <span class="muted-small">Pemakaian Bulan Ini</span>
+      {#if allocationBadge}
+        {#key allocationBadge.text}
+          <span class="badge {allocationBadge.tone}" in:fly={{ y: 2, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>{allocationBadge.text}</span>
+        {/key}
+      {/if}
     </div>
-    <div class="hero-balance" class:negative={accountBalance < 0}>
-      <AnimatedNumber value={accountBalance} format={(n) => `${n < 0 ? '-' : ''}Rp ${formatNumber(Math.abs(n))}`} />
+    <div class="hero-balance">
+      <AnimatedNumber animateOnMount value={summary.totalActual} format={(n) => `Rp ${formatNumber(n)}`} />
     </div>
 
     <div class="usage-bar-wrap">
@@ -90,18 +106,30 @@
     <div class="hero-metrics">
       <div class="metric">
         <span class="metric-label">Pemasukan</span>
-        <span class="metric-value"><AnimatedNumber value={summary.income} /></span>
+        <span class="metric-value"><AnimatedNumber animateOnMount value={summary.income} /></span>
       </div>
       <div class="metric separated">
         <span class="metric-label">Rencana</span>
-        <span class="metric-value"><AnimatedNumber value={summary.totalPlanned} /></span>
+        <span class="metric-value"><AnimatedNumber animateOnMount value={summary.totalPlanned} /></span>
       </div>
       <div class="metric separated">
-        <span class="metric-label">Terpakai</span>
-        <span class="metric-value"><AnimatedNumber value={summary.totalActual} /></span>
+        <span class="metric-label">Sisa Anggaran</span>
+        <span class="metric-value" class:red={summary.totalPlanned - summary.totalActual < 0}><AnimatedNumber animateOnMount value={summary.totalPlanned - summary.totalActual} /></span>
       </div>
     </div>
   </div>
+
+  {#if pacing && pacing.perDay >= 0}
+    <div class="pace-strip">
+      <div class="pace-copy">
+        <span class="pace-label">Sisa aman per hari</span>
+        <span class="pace-meta tnum">{pacing.daysLeft} hari lagi · sisa {formatNumber(pacing.remaining)}</span>
+      </div>
+      <div class="pace-right">
+        <span class="pace-value tnum">Rp {formatNumber(pacing.perDay)}</span>
+      </div>
+    </div>
+  {/if}
 
   <div class="segmented" role="group" aria-label="Filter pengeluaran">
     <span class="seg-thumb" aria-hidden="true" style="--seg-index: {segIndex}"></span>
@@ -124,6 +152,7 @@
           {@const variance = progress.variance}
           <div
             class="row"
+            class:settling={settledId === item.id}
             in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: reducedMotion ? 0 : Math.min(i, 4) * 30 }}
             out:fade={rowOutMotion}
           >

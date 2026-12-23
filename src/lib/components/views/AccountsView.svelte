@@ -3,23 +3,25 @@
   import { fade, fly } from 'svelte/transition';
   import { flip } from 'svelte/animate';
   import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
-  import { removeTransaction, setDefaultAccount } from '$lib/stores/budget.svelte';
-  import { askConfirm } from '$lib/stores/confirm.svelte';
-  import { showToast } from '$lib/stores/toast.svelte';
+  import { removeTransaction, restoreTransaction, setDefaultAccount } from '$lib/stores/budget.svelte';
+    import { showToast } from '$lib/stores/toast.svelte';
   import { accountStats, budgetStatus, accountTransactions } from '$lib/budget';
-  import { formatBalance, formatNumber, shortDate } from '$lib/money';
-  import type { BudgetState } from '$lib/types';
+  import { formatNumber, shortDate } from '$lib/money';
+  import { goto } from '$app/navigation';
+  import type { BudgetState, Transaction } from '$lib/types';
 
   let {
     data,
     activeId = $bindable(),
     onOpenAccount,
-    onEditAccount
+    onEditAccount,
+    onEditTx
   }: {
     data: BudgetState;
     activeId: string | null;
     onOpenAccount: () => void;
     onEditAccount: (accountId: string) => void;
+    onEditTx: (tx: Transaction) => void;
   } = $props();
 
   // Until the user picks a card, show the default account (else the first).
@@ -47,9 +49,28 @@
     activeId = id;
   }
 
+  /** Scale and fade each card by its distance from the track's left edge. */
+  function applyCardMotion(node: HTMLElement) {
+    if (reducedMotion) return;
+    const width = node.clientWidth;
+    if (!width) return;
+    const left = node.getBoundingClientRect().left;
+    for (const child of node.children) {
+      const slide = child as HTMLElement;
+      const card = slide.firstElementChild as HTMLElement | null;
+      if (!card) continue;
+      // Measure the untransformed slide so scaling never feeds back into distance.
+      const distance = Math.abs(slide.getBoundingClientRect().left - left) / width;
+      const p = Math.min(1, Math.max(0, distance));
+      card.style.setProperty('--card-scale', String(1 - 0.04 * p));
+      card.style.setProperty('--card-opacity', String(1 - 0.15 * p));
+    }
+  }
+
   function alignSlide(node: HTMLElement, index: number, behavior: ScrollBehavior = 'auto') {
-    const card = node.children[index] as HTMLElement | undefined;
-    if (card) node.scrollTo({ left: card.offsetLeft, behavior });
+    const slide = node.children[index] as HTMLElement | undefined;
+    if (slide) node.scrollTo({ left: slide.offsetLeft, behavior });
+    applyCardMotion(node);
   }
 
   /** Index of the card the track is snapped to (nearest to its left edge). */
@@ -86,15 +107,27 @@
       const id = (node.children[slide] as HTMLElement | undefined)?.dataset.accountId;
       if (id && id !== activeId) activeId = id;
     };
+    let frame = 0;
+    const updateCards = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        applyCardMotion(node);
+      });
+    };
+    applyCardMotion(node);
     const onScroll = () => {
+      updateCards();
       syncSlide(node);
       window.clearTimeout(settle);
       settle = window.setTimeout(land, 140);
     };
-    const resize = new ResizeObserver(() => {
+    const onResize = () => {
       if (slide > 0) alignSlide(node, slide);
       syncSlide(node);
-    });
+      updateCards();
+    };
+    const resize = new ResizeObserver(onResize);
     node.addEventListener('scroll', onScroll, { passive: true });
     node.addEventListener('scrollend', land);
     resize.observe(node);
@@ -105,6 +138,7 @@
         node.removeEventListener('scrollend', land);
         resize.disconnect();
         window.clearTimeout(settle);
+        cancelAnimationFrame(frame);
       }
     };
   }
@@ -122,129 +156,171 @@
     }
   }
 
-  function removeTx(id: string, title: string, amount: number) {
-    askConfirm('Hapus Transaksi?', `"${title}" senilai Rp ${formatNumber(amount)} akan dihapus.`, async () => {
-      await removeTransaction(id);
-      showToast('Transaksi dihapus');
-    });
+  function categoryNameOf(tx: Transaction): string | undefined {
+    if (!tx.categoryId) return undefined;
+    return data.categories.find((c) => c.id === tx.categoryId)?.name;
+  }
+
+  async function undoDelete(removed: Transaction) {
+    try {
+      await restoreTransaction(removed);
+      showToast('Transaksi dipulihkan');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal memulihkan transaksi.', 'error');
+    }
+  }
+
+  async function removeTx(tx: Transaction) {
+    try {
+      const removed = await removeTransaction(tx.id);
+      showToast(
+        'Transaksi dihapus',
+        'ok',
+        removed ? { label: 'Urungkan', onClick: () => void undoDelete(removed) } : undefined
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menghapus transaksi.', 'error');
+    }
   }
 </script>
 
 <section class="view">
-  <div class="section-head overlay-head">
-    <h2>Rekening</h2>
-    <button type="button" class="soft-link-btn blue" onclick={onOpenAccount}>+ Rekening Baru</button>
-  </div>
-
   {#if data.accounts.length === 0}
     <div class="empty-card">
       <p>Belum ada rekening.</p>
       <button type="button" class="primary-btn" onclick={onOpenAccount}>+ Buat Rekening</button>
     </div>
   {:else}
-    <div class="acct-carousel" bind:this={track} use:slides>
-      {#each data.accounts as a (a.id)}
-        {@const stats = accountStats(data, a)}
-        {@const status = budgetStatus(stats.planned, stats.actual)}
-        {@const pct = stats.planned > 0 ? Math.min(100, Math.round((stats.actual / stats.planned) * 100)) : 0}
-        <button type="button" class="acct-card" data-account-id={a.id} class:active={activeAccount?.id === a.id} onclick={() => selectAccount(a.id)}>
-          <span class="acct-top">
-            <span class="acct-name">
-              {a.name}
-              {#if a.id === data.defaultAccountId}<span class="acct-default">Default</span>{/if}
-            </span>
-            <span class="badge {status.status === 'over' ? 'red' : status.status === 'tight' ? 'amber' : status.status === 'safe' ? 'green' : 'blue'}">{status.label}</span>
-          </span>
-          <span class="acct-main">
-            <span class="row-sub">Sisa Anggaran</span>
-            <span class="acct-amount" class:negative={stats.remaining < 0}>
-              <AnimatedNumber value={stats.remaining} format={(n) => `${n < 0 ? '-' : ''}Rp ${formatNumber(Math.abs(n))}`} />
-            </span>
-          </span>
-          <span class="mini-bar" aria-hidden="true">
-            <span class="mini-fill {status.status === 'over' ? 'red' : status.status === 'tight' ? 'amber' : 'blue'}" style="--fill: {pct / 100}"></span>
-          </span>
-          <span class="acct-stats">
-            <span>
-              <span class="row-sub">Alokasi Bulan Ini</span>
-              <span class="row-amount">Rp <AnimatedNumber value={stats.planned} /></span>
-            </span>
-            <span class="separated">
-              <span class="row-sub">Terpakai</span>
-              <span class="row-amount">Rp <AnimatedNumber value={stats.actual} /></span>
-            </span>
-          </span>
-        </button>
-      {/each}
-    </div>
-
-    {#if data.accounts.length > 1}
-      <div class="acct-dots">
-        {#each data.accounts as a, i (a.id)}
-          <button
-            type="button"
-            class="acct-dot"
-            class:active={i === slide}
-            aria-label="Tampilkan {a.name}"
-            aria-current={i === slide ? 'true' : undefined}
-            onclick={() => showAccount(i)}
-          ></button>
+    <div class="acct-stage">
+      <div class="acct-carousel" bind:this={track} use:slides>
+        {#each data.accounts as a (a.id)}
+          {@const stats = accountStats(data, a)}
+          {@const status = budgetStatus(stats.planned, stats.actual)}
+          {@const pct = stats.planned > 0 ? Math.min(100, Math.round((stats.actual / stats.planned) * 100)) : 0}
+          <div class="acct-slide" data-account-id={a.id}>
+            <button type="button" class="acct-card {a.color ? `tint-${a.color}` : ''}" class:active={activeAccount?.id === a.id} onclick={() => selectAccount(a.id)}>
+              <span class="acct-top">
+                <span class="acct-name">
+                  {a.name}
+                  {#if a.id === data.defaultAccountId}<span class="acct-default">Default</span>{/if}
+                </span>
+                <span class="badge {status.status === 'over' ? 'red' : status.status === 'tight' ? 'amber' : status.status === 'safe' ? 'green' : 'blue'}">{status.label}</span>
+              </span>
+              <span class="acct-main">
+                <span class="acct-balance">
+                  <span class="row-sub">Sisa Anggaran</span>
+                  <span class="acct-amount" class:negative={stats.remaining < 0}>
+                    <AnimatedNumber value={stats.remaining} format={(n) => `${n < 0 ? '-' : ''}Rp ${formatNumber(Math.abs(n))}`} animateOnMount />
+                  </span>
+                </span>
+              </span>
+              <span class="mini-bar" aria-hidden="true">
+                <span class="mini-fill {status.status === 'over' ? 'red' : status.status === 'tight' ? 'amber' : 'blue'}" style="--fill: {pct / 100}"></span>
+              </span>
+              <span class="acct-stats">
+                <span>
+                  <span class="row-sub">Alokasi</span>
+                  <span class="row-amount">Rp <AnimatedNumber value={stats.planned} animateOnMount /></span>
+                </span>
+                <span class="separated">
+                  <span class="row-sub">Terpakai</span>
+                  <span class="row-amount">Rp <AnimatedNumber value={stats.actual} animateOnMount /></span>
+                </span>
+              </span>
+            </button>
+          </div>
         {/each}
       </div>
-    {/if}
+
+      {#if activeAccount}
+        {@const a = activeAccount}
+        <div class="acct-controls">
+          {#if data.accounts.length > 1}
+            <div class="acct-dots">
+              {#each data.accounts as account, i (account.id)}
+                <button
+                  type="button"
+                  class="acct-dot"
+                  class:active={i === slide}
+                  aria-label="Tampilkan {account.name}"
+                  aria-current={i === slide ? 'true' : undefined}
+                  onclick={() => showAccount(i)}
+                ></button>
+              {/each}
+            </div>
+          {/if}
+
+          <div class="acct-actions" role="group" aria-label={`Aksi rekening ${a.name}`}>
+            <button type="button" class="acct-action primary" aria-label="Tambah rekening" onclick={onOpenAccount}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              <span>Rekening</span>
+            </button>
+            <button
+              type="button"
+              class="acct-action"
+              class:is-default={isDefault}
+              disabled={isDefault || savingDefault}
+              aria-busy={savingDefault}
+              aria-label={isDefault ? `${a.name} adalah rekening default` : `Jadikan ${a.name} rekening default`}
+              onclick={() => makeDefault(a.id)}
+            >
+              {#if savingDefault}
+                <span class="spinner" aria-hidden="true"></span>
+              {:else}
+                <svg class="icon-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.55 5.17 5.7.83-4.13 4.02.98 5.68L12 16.62 6.9 19.3l.98-5.68L3.75 9.6l5.7-.83L12 3.6z" /></svg>
+              {/if}
+              <span>Default</span>
+            </button>
+            <button type="button" class="acct-action" onclick={() => onEditAccount(a.id)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.12 2.12 0 0 0-3-3L5 17v3zM13.5 6.5l3 3" /></svg>
+              <span>Kelola</span>
+            </button>
+          </div>
+        </div>
+      {/if}
+    </div>
 
     {#if activeAccount}
       {@const a = activeAccount}
-      {@const stats = accountStats(data, a)}
-      <div class="acct-toolbar">
-        <button
-          type="button"
-          class="soft-link-btn blue"
-          disabled={isDefault || savingDefault}
-          onclick={() => makeDefault(a.id)}
-        >{isDefault ? 'Rekening Default' : 'Jadikan Default'}</button>
-        <button type="button" class="soft-link-btn blue" onclick={() => onEditAccount(a.id)}>Kelola Rekening</button>
-      </div>
-
-      <div class="section">
+      <div class="section" in:fly={{ y: 4, opacity: 0, ...rowIn }}>
         <div class="section-head">
           <h3>Riwayat {a.name}</h3>
           <span class="muted-small">bulan ini · {history.length} transaksi</span>
         </div>
         <div class="list-card">
-          {#each history as tx (tx.id)}
+          {#each history as tx, i (tx.id)}
             <div
               class="row"
-              in:fly={{ y: 4, ...rowIn }}
+              in:fly={{ y: 4, ...rowIn, delay: reducedMotion ? 0 : Math.min(i, 4) * 30 }}
               out:fade={rowOut}
               animate:flip={rowFlip}
             >
-              <div class="row-main">
+              <button
+                type="button"
+                class="row-main as-button"
+                aria-label={`Ubah transaksi ${tx.note ?? 'Pengeluaran'}`}
+                onclick={() => onEditTx(tx)}
+              >
                 <span class="row-title">{tx.note ?? 'Pengeluaran'}</span>
                 <span class="log-meta">
                   <span>{shortDate(tx.occurredOn)}</span>
+                  {#if tx.pending}
+                    <span>· Menunggu koneksi</span>
+                  {:else if categoryNameOf(tx)}
+                    <span>· {categoryNameOf(tx)}</span>
+                  {/if}
                 </span>
-              </div>
+              </button>
               <div class="row-right inline">
                 <span class="row-amount">−Rp {formatNumber(tx.amount)}</span>
-                <button type="button" class="x-btn" aria-label="Hapus transaksi" onclick={() => removeTx(tx.id, tx.note ?? 'Pengeluaran', tx.amount)}>✕</button>
+                <button type="button" class="x-btn" aria-label="Hapus transaksi" onclick={() => removeTx(tx)}>✕</button>
               </div>
             </div>
           {:else}
             <div class="empty-row">Belum ada riwayat di rekening ini.</div>
           {/each}
         </div>
-      </div>
-
-      <div class="section">
-        <div class="account-total">
-          <span class="muted-small">Saldo rekening</span>
-          <span class="account-total-amount" class:negative={a.balance < 0}><AnimatedNumber value={a.balance} format={formatBalance} /></span>
-        </div>
-        <div class="account-total">
-          <span class="muted-small">Sisa anggaran</span>
-          <span class="account-total-amount" class:negative={stats.remaining < 0}><AnimatedNumber value={stats.remaining} format={formatBalance} /></span>
-        </div>
+        <button type="button" class="ghost-pill wide history-all-btn" onclick={() => goto('/riwayat')}>Lihat semua riwayat</button>
       </div>
     {/if}
   {/if}

@@ -1,29 +1,55 @@
 <script lang="ts">
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
-  import { budget, removeTransaction } from '$lib/stores/budget.svelte';
-  import { askConfirm } from '$lib/stores/confirm.svelte';
+  import { fade, fly } from 'svelte/transition';
+  import { flip } from 'svelte/animate';
+  import { budget, removeTransaction, restoreTransaction } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { categoryProgress } from '$lib/budget';
   import { formatNumber, shortDate } from '$lib/money';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import type { Category, Transaction } from '$lib/types';
 
   let {
     category,
     onClose,
-    onAdd
-  }: { category: Category; onClose: () => void; onAdd: (categoryId: string) => void } = $props();
+    onAdd,
+    onEdit
+  }: {
+    category: Category;
+    onClose: () => void;
+    onAdd: (categoryId: string) => void;
+    onEdit: (tx: Transaction) => void;
+  } = $props();
 
   const progress = $derived(categoryProgress(budget.state, category));
   const variance = $derived(progress.variance);
   const transactions = $derived(progress.transactions);
+  const reducedMotion = prefersReducedMotion();
+  const rowMotion = { duration: reducedMotion ? 0 : 180, easing: easeAppleOut };
+  const rowOutMotion = { duration: reducedMotion ? 0 : 150, easing: easeAppleOut };
+  const rowFlip = { duration: reducedMotion ? 0 : 220, easing: easeAppleOut };
 
-  function deleteTx(tx: Transaction) {
-    const note = tx.note ?? category.name;
-    askConfirm('Hapus Transaksi?', `"${note}" senilai Rp ${formatNumber(tx.amount)} akan dihapus.`, async () => {
-      await removeTransaction(tx.id);
-      showToast('Transaksi dihapus');
-    });
+  async function undoDelete(removed: Transaction) {
+    try {
+      await restoreTransaction(removed);
+      showToast('Transaksi dipulihkan');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal memulihkan transaksi.', 'error');
+    }
+  }
+
+  async function deleteTx(tx: Transaction) {
+    try {
+      const removed = await removeTransaction(tx.id);
+      showToast(
+        'Transaksi dihapus',
+        'ok',
+        removed ? { label: 'Urungkan', onClick: () => void undoDelete(removed) } : undefined
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menghapus transaksi.', 'error');
+    }
   }
 </script>
 
@@ -40,14 +66,28 @@
   </div>
   <div class="sheet-body">
     <div class="list-card">
-      {#each transactions as tx (tx.id)}
-        <div class="row">
-          <div class="row-main">
+      {#each transactions as tx, i (tx.id)}
+        <div
+          class="row"
+          in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: reducedMotion ? 0 : Math.min(i, 4) * 30 }}
+          out:fade={rowOutMotion}
+          animate:flip={rowFlip}
+        >
+          <button
+            type="button"
+            class="row-main as-button"
+            aria-label={`Ubah transaksi ${tx.note ?? category.name}`}
+            onclick={() => onEdit(tx)}
+          >
             <span class="row-title">{tx.note ?? category.name}</span>
             <span class="row-sub">
-              {shortDate(tx.occurredOn)}
+              {#if tx.pending}
+                Menunggu koneksi
+              {:else}
+                {shortDate(tx.occurredOn)}
+              {/if}
             </span>
-          </div>
+          </button>
           <div class="row-right inline">
             <span class="row-amount">−Rp {formatNumber(tx.amount)}</span>
             <button type="button" class="x-btn" aria-label="Hapus transaksi" onclick={() => deleteTx(tx)}>✕</button>

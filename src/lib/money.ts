@@ -5,11 +5,6 @@ export function formatNumber(n: number): string {
   return plain.format(Math.round(n || 0));
 }
 
-/** Signed balance for an account or wallet: "−Rp 12.000" when in the red. */
-export function formatBalance(n: number): string {
-  return `${n < 0 ? '\u2212' : ''}Rp ${formatNumber(Math.abs(n))}`;
-}
-
 /** Keeps only decimal digits. */
 export function onlyDigits(raw: string): string {
   return raw.replace(/\D/g, '');

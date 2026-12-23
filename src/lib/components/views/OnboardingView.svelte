@@ -391,4 +391,36 @@
     opacity: 0.4;
     cursor: not-allowed;
   }
+
+  @keyframes onboarding-enter {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes panel-enter {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes mark-pop {
+    from { opacity: 0; transform: scale(0.6); }
+    to { opacity: 1; transform: none; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .brand-tile,
+    .greeting,
+    .onboarding-head h1,
+    .lead,
+    .choices,
+    .account {
+      animation: onboarding-enter var(--dur-med) var(--ease-out) both;
+    }
+    .brand-tile { animation-delay: 0ms; }
+    .greeting { animation-delay: 30ms; }
+    .onboarding-head h1 { animation-delay: 60ms; }
+    .lead { animation-delay: 90ms; }
+    .choices { animation-delay: 120ms; }
+    .account { animation-delay: 180ms; }
+    .choice-panel { animation: panel-enter var(--dur-fast) var(--ease-out) both; }
+    .choice-mark svg { animation: mark-pop var(--dur-fast) var(--ease-out) both; }
+  }
 </style>

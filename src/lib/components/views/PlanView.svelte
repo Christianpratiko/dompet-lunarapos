@@ -8,6 +8,7 @@
   import { askConfirm } from '$lib/stores/confirm.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { formatNumber, parseAmount, shiftMonth, monthLabel } from '$lib/money';
+  import { api } from '$lib/api';
   import { amountInput } from '$lib/amountInput';
   import type { PlanSummary } from '$lib/budget';
   import type { BudgetState, Category, CategoryGroup } from '$lib/types';
@@ -21,7 +22,11 @@
     onOpenPlanItem,
     onOpenFamily,
     onLogout,
-    loggingOut = false
+    loggingOut = false,
+    onInstall,
+    installAvailable = false,
+    reloading = false,
+    onReload
   }: {
     data: BudgetState;
     summary: PlanSummary;
@@ -32,10 +37,15 @@
     onOpenFamily: () => void;
     onLogout: () => void;
     loggingOut?: boolean;
+    onInstall: () => void;
+    installAvailable?: boolean;
+    reloading?: boolean;
+    onReload: () => void;
   } = $props();
 
   const initial = $derived((auth.user?.name ?? auth.user?.email ?? '?').slice(0, 1).toUpperCase());
-  let copying = $state(false);
+  let copyingPrev = $state(false);
+  let exporting = $state<'csv' | null>(null);
   let busyCatId = $state<string | null>(null);
   let editKey = $state<string | null>(null);
 
@@ -43,6 +53,13 @@
   const rowIn = { duration: reducedMotion ? 0 : 200, easing: easeAppleOut };
   const rowOut = { duration: reducedMotion ? 0 : 150, easing: easeAppleOut };
   const rowFlip = { duration: reducedMotion ? 0 : 220, easing: easeAppleOut };
+  const sectionIn = (i: number) => ({
+    y: 6,
+    opacity: 0,
+    duration: reducedMotion ? 0 : 240,
+    delay: reducedMotion ? 0 : i * 40,
+    easing: easeAppleOut
+  });
 
   function startEdit(id: string, field: 'name' | 'amount') {
     if (busyCatId) return;
@@ -54,17 +71,38 @@
     node.select();
   }
 
-  async function copyPlanToNextMonth() {
-    if (copying) return;
-    const target = shiftMonth(data.month, 1);
-    copying = true;
+  async function copyPlanFromPrevMonth() {
+    if (copyingPrev) return;
+    const target = shiftMonth(data.month, -1);
+    copyingPrev = true;
     try {
-      await copyPlanToMonth(target);
-      showToast(`Rencana disalin ke ${monthLabel(target)}`);
+      await copyPlanToMonth(data.month, { from: target, keepAmounts: true });
+      showToast(`Rencana ${monthLabel(target)} disalin`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal menyalin rencana.', 'error');
     } finally {
-      copying = false;
+      copyingPrev = false;
+    }
+  }
+
+  async function exportData(format: 'csv') {
+    if (exporting) return;
+    exporting = format;
+    try {
+      const { blob, filename } = await api.downloadExport(format);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Data diekspor');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal mengekspor data.', 'error');
+    } finally {
+      exporting = null;
     }
   }
 
@@ -113,14 +151,14 @@
 
 {#snippet planList(cats: Category[], group: CategoryGroup, tone: 'green' | 'blue', emptyText: string)}
   <div class="list-card editor-card">
-    {#each cats as cat (cat.id)}
+    {#each cats as cat, i (cat.id)}
       {@const editingName = editKey === `${cat.id}:name`}
       {@const editingAmount = editKey === `${cat.id}:amount`}
       <div
         class="row"
         class:busy={busyCatId === cat.id}
         aria-busy={busyCatId === cat.id}
-        in:fly={{ y: 4, ...rowIn }}
+        in:fly={{ y: 4, ...rowIn, delay: reducedMotion ? 0 : Math.min(i, 5) * 25 }}
         out:fade={rowOut}
         animate:flip={rowFlip}
       >
@@ -184,82 +222,113 @@
 {/snippet}
 
 <section class="view">
-  <div class="zero-card">
-    <div>
-      <span class="row-title">Alokasi Berbasis Nol</span>
-      <span class="zero-sub" class:red={summary.unallocated < 0} class:blue={summary.unallocated > 0}>
-        {#if summary.unallocated === 0}
-          Belum teralokasi: Rp 0 (Seimbang)
-        {:else if summary.unallocated > 0}
-          Tersisa Rp <AnimatedNumber value={summary.unallocated} /> belum dialokasikan
-        {:else}
-          Melebihi pemasukan Rp <AnimatedNumber value={Math.abs(summary.unallocated)} />
-        {/if}
-      </span>
-    </div>
-    <button type="button" class="small-primary" onclick={copyPlanToNextMonth} disabled={copying}>{copying ? 'Menyalin…' : 'Salin ke Bulan Baru'}</button>
-  </div>
-
-  <div class="section">
-    <div class="section-head plan-head">
-      <div>
-        <h2>1. Pemasukan</h2>
-        <span class="plan-total green">Rp <AnimatedNumber value={summary.income} /></span>
+  {#if data.categories.length === 0}
+    <div class="plan-empty-hint">
+      <p class="row-sub">Bulan ini belum punya pos anggaran.</p>
+      <div class="plan-empty-actions">
+        <button type="button" class="ghost-pill" onclick={copyPlanFromPrevMonth} disabled={copyingPrev} aria-busy={copyingPrev}>
+          {copyingPrev ? 'Menyalin…' : 'Salin Bulan Lalu'}
+        </button>
       </div>
-      <button type="button" class="soft-link-btn blue" onclick={() => onOpenPlanItem('income')}>+ Tambah</button>
+    </div>
+  {/if}
+
+  <div class="section" in:fly={sectionIn(1)}>
+    <div class="section-head plan-head">
+      <h2>Pemasukan</h2>
+      <span class="plan-total green">Rp <AnimatedNumber value={summary.income} /></span>
+      <button type="button" class="plan-add-btn" aria-label="Tambah pemasukan" title="Tambah pemasukan" onclick={() => onOpenPlanItem('income')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      </button>
     </div>
     {@render planList(incomes, 'income', 'green', 'Belum ada pemasukan.')}
   </div>
 
-  <div class="section">
+  <div class="section" in:fly={sectionIn(2)}>
     <div class="section-head plan-head">
-      <div>
-        <h2>2. Pengeluaran Tetap</h2>
-        <span class="plan-total">Rp <AnimatedNumber value={summary.fixedPlanned} /></span>
-      </div>
-      <button type="button" class="soft-link-btn blue" onclick={() => onOpenPlanItem('fixed')}>+ Tambah</button>
+      <h2>Pengeluaran Tetap</h2>
+      <span class="plan-total">Rp <AnimatedNumber value={summary.fixedPlanned} /></span>
+      <button type="button" class="plan-add-btn" aria-label="Tambah pengeluaran tetap" title="Tambah pengeluaran tetap" onclick={() => onOpenPlanItem('fixed')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      </button>
     </div>
     {@render planList(fixedExpenses, 'fixed', 'blue', 'Belum ada pengeluaran tetap.')}
   </div>
 
-  <div class="section">
+  <div class="section" in:fly={sectionIn(3)}>
     <div class="section-head plan-head">
-      <div>
-        <h2>3. Pengeluaran Harian</h2>
-        <span class="plan-total">Rp <AnimatedNumber value={summary.variablePlanned} /></span>
-      </div>
-      <button type="button" class="soft-link-btn blue" onclick={() => onOpenPlanItem('variable')}>+ Tambah</button>
+      <h2>Pengeluaran Harian</h2>
+      <span class="plan-total">Rp <AnimatedNumber value={summary.variablePlanned} /></span>
+      <button type="button" class="plan-add-btn" aria-label="Tambah pengeluaran harian" title="Tambah pengeluaran harian" onclick={() => onOpenPlanItem('variable')}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+      </button>
     </div>
     {@render planList(variableExpenses, 'variable', 'blue', 'Belum ada pengeluaran harian.')}
   </div>
 
-  <div class="section">
-    <div class="section-head plan-head">
-      <div>
-        <h2>Keluarga</h2>
-        <span class="row-sub">
-          {data.household?.name ?? 'Keluarga'} · {data.household?.role === 'owner' ? 'Pemilik' : 'Anggota'}
-        </span>
-      </div>
-      <button type="button" class="soft-link-btn blue" onclick={onOpenFamily}>Kelola</button>
-    </div>
-  </div>
+  <div class="list-card settings-card" in:fly={sectionIn(4)}>
+    <button type="button" class="settings-row" onclick={onOpenFamily}>
+      <span class="settings-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M16 20v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V20M9 10.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M22 20v-1.5a4 4 0 0 0-3-3.87M16 3.63a4 4 0 0 1 0 7.75" /></svg>
+      </span>
+      <span class="row-main">
+        <span class="row-title">Keluarga</span>
+        <span class="row-sub">{data.household?.name ?? 'Keluarga'} · {data.household?.role === 'owner' ? 'Pemilik' : 'Anggota'}</span>
+      </span>
+      <svg class="settings-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+    </button>
 
-  {#if auth.user}
-    <section class="account-card">
-      {#if auth.user.picture}
-        <img class="avatar" src={auth.user.picture} alt="" width="36" height="36" />
-      {:else}
-        <span class="avatar fallback" aria-hidden="true">{initial}</span>
-      {/if}
-      <div class="account-who">
-        <strong>{auth.user.name ?? auth.user.email}</strong>
-        <span class="row-sub">{auth.user.email}</span>
-      </div>
-      <button type="button" class="ghost-pill logout-btn" onclick={onLogout} disabled={loggingOut} aria-busy={loggingOut}>
-        {#if loggingOut}<span class="spinner" aria-hidden="true"></span>{/if}
-        {loggingOut ? 'Keluar…' : 'Keluar'}
+    <button type="button" class="settings-row" onclick={onReload} disabled={reloading} aria-busy={reloading}>
+      <span class="settings-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.34-5.66M20 4v5h-5" /></svg>
+      </span>
+      <span class="row-main">
+        <span class="row-title">Muat ulang aplikasi</span>
+        <span class="row-sub">{reloading ? 'Membersihkan cache dan memuat ulang…' : 'Bersihkan cache jika tampilan terasa macet'}</span>
+      </span>
+    </button>
+
+    {#if installAvailable}
+      <button type="button" class="settings-row" onclick={onInstall}>
+        <span class="settings-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14" /></svg>
+        </span>
+        <span class="row-main">
+          <span class="row-title">Pasang aplikasi</span>
+          <span class="row-sub">Tambah Dompet Lunara ke layar utama</span>
+        </span>
       </button>
-    </section>
-  {/if}
+    {/if}
+
+    <div class="settings-row export-row">
+      <span class="settings-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 16V5m0 0l-4 4m4-4l4 4M5 20h14" /></svg>
+      </span>
+      <span class="row-main">
+        <span class="row-title">Ekspor Data</span>
+        <span class="row-sub">Unduh seluruh data sebagai file CSV</span>
+      </span>
+      <button type="button" class="ghost-pill export-btn" onclick={() => exportData('csv')} disabled={exporting !== null} aria-busy={exporting === 'csv'}>
+        {exporting === 'csv' ? 'Menyiapkan…' : 'Ekspor CSV'}
+      </button>
+    </div>
+
+    {#if auth.user}
+      <div class="row account-row">
+        {#if auth.user.picture}
+          <img class="avatar" src={auth.user.picture} alt="" width="36" height="36" />
+        {:else}
+          <span class="avatar fallback" aria-hidden="true">{initial}</span>
+        {/if}
+        <div class="account-who">
+          <strong>{auth.user.name ?? auth.user.email}</strong>
+          <span class="row-sub">{auth.user.email}</span>
+        </div>
+        <button type="button" class="ghost-pill logout-btn" onclick={onLogout} disabled={loggingOut} aria-busy={loggingOut}>
+          {#if loggingOut}<span class="spinner" aria-hidden="true"></span>{/if}
+          {loggingOut ? 'Keluar…' : 'Keluar'}
+        </button>
+      </div>
+    {/if}
+  </div>
 </section>

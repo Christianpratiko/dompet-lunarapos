@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Tab } from '$lib/tabs';
 
-  let { tab, onAdd }: { tab: Tab; onAdd: () => void } = $props();
+  let { tab, onAdd, open = false }: { tab: Tab; onAdd: () => void; open?: boolean } = $props();
 
   const activeIndex = $derived(tab === 'home' ? 0 : tab === 'accounts' ? 1 : 2);
 </script>
@@ -26,7 +26,7 @@
       <span>Rencana</span>
     </a>
   </nav>
-  <button type="button" class="fab" aria-label="Catat Transaksi" onclick={onAdd}>
+  <button type="button" class="fab" class:open aria-label="Catat Transaksi" onclick={onAdd}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5v15m7.5-7.5h-15" /></svg>
   </button>
 </div>

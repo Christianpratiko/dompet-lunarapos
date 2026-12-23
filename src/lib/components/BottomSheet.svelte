@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
-  import { fade, fly } from 'svelte/transition';
+  import { fade } from 'svelte/transition';
   import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
 
   let {
@@ -16,6 +16,20 @@
   const reducedMotion = prefersReducedMotion();
   const sheetMotion = { duration: reducedMotion ? 0 : 240, easing: easeAppleOut };
   const scrimMotion = { duration: reducedMotion ? 0 : 180 };
+
+  // Slide up while settling from a subtle scale, so the sheet feels connected
+  // to the FAB. Once entered, transform is gone and drag-to-dismiss owns it.
+  function sheetTransition(
+    _node: Element,
+    { duration, easing }: { duration: number; easing: (t: number) => number }
+  ) {
+    return {
+      duration,
+      easing,
+      css: (t: number) =>
+        `opacity: ${t}; transform: translateY(${(1 - t) * 28}px) scale(${0.98 + 0.02 * t});`
+    };
+  }
 
   const DISMISS_DISTANCE = 90;
   const DISMISS_VELOCITY = 0.5; // px/ms, downward
@@ -197,7 +211,7 @@
     tabindex="-1"
     bind:this={sheetEl}
     onpointerdown={onPointerDown}
-    transition:fly={{ y: 28, opacity: 0.01, ...sheetMotion, duration: skipExit ? 0 : sheetMotion.duration }}
+    transition:sheetTransition={{ ...sheetMotion, duration: skipExit ? 0 : sheetMotion.duration }}
   >
     {@render children()}
   </div>
