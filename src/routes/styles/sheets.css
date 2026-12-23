@@ -78,17 +78,17 @@
   .form-stack { display: flex; flex-direction: column; gap: 16px; }
   .form-stack > * { flex-shrink: 0; }
 
-  .amount-row { align-items: baseline; }
-  .amount-input-wrap { display: flex; align-items: baseline; justify-content: flex-end; gap: 4px; min-width: 0; }
+  .amount-input-wrap { display: flex; flex: 1 1 auto; align-items: baseline; justify-content: flex-end; gap: 4px; min-width: 0; }
   .rp-big { flex: none; font-size: var(--fs-meta); font-weight: 500; color: var(--meta); }
-  .amount-input {
-    width: 160px;
+  .form-row input.amount-input {
+    flex: 1 1 auto;
+    width: 100%;
     min-width: 0;
     padding: 0;
     border: 0;
     background: transparent;
     text-align: right;
-    font-size: clamp(1.125rem, 4.6cqi, 1.375rem);
+    font-size: clamp(1rem, 0.452rem + 2.74cqi, 1.125rem);
     font-weight: 600;
     line-height: 1.2;
     color: var(--fg);
@@ -96,7 +96,7 @@
     font-variant-numeric: tabular-nums;
     outline: none;
   }
-  .amount-input::placeholder { color: color-mix(in srgb, var(--meta) 60%, transparent); }
+  .form-row input.amount-input::placeholder { color: color-mix(in srgb, var(--meta) 60%, transparent); }
   .amount-row:focus-within label { color: var(--accent); }
   .source-pills { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
   .source-pills::-webkit-scrollbar { display: none; }

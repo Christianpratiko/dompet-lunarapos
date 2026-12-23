@@ -52,11 +52,11 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
       if (code === 'invite_not_found') throw new Error('Undangan tidak ditemukan.');
       if (code === 'no_household') throw new Error('Buat atau gabung keluarga terlebih dahulu.');
       if (code === 'ai_not_configured') throw new Error('Fitur AI belum dikonfigurasi di server.');
-      if (code === 'ai_failed') throw new Error('Gagal menganalisis gambar. Coba lagi.');
+      if (code === 'ai_failed') throw new Error('Gagal menganalisis. Coba lagi.');
       if (code === 'ocr_failed') throw new Error('Layanan OCR sedang bermasalah. Coba lagi.');
       if (code === 'ocr_empty') throw new Error('Teks struk tidak terbaca. Coba foto ulang dengan lebih jelas.');
       if (code === 'no_categories') throw new Error('Buat pos anggaran di Rencana dulu sebelum memakai AI.');
-      if (code === 'rate_limited' || res.status === 429) throw new Error('Terlalu banyak scan. Coba lagi sebentar lagi.');
+      if (code === 'rate_limited' || res.status === 429) throw new Error('Terlalu banyak permintaan AI. Coba lagi sebentar lagi.');
       if (code === 'invalid_image') throw new Error('Gambar tidak valid. Gunakan foto JPG, PNG, atau WebP.');
       if (code === 'invalid_text') throw new Error('Teks kosong. Tempel struk, pesan, atau catatan pengeluaran.');
       if (code === 'image_too_large' || res.status === 413) throw new Error('Ukuran gambar terlalu besar.');
