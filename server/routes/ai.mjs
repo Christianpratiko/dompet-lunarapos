@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { requireHousehold } from '../households.mjs';
+import { todayJakarta, validDate } from '../db.mjs';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_TEXT_CHARS = 4000;
 const IMAGE_DATA_URL = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/]+={0,2})$/;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 const RATE_LIMIT_MAX = Number(process.env.AI_RATE_LIMIT_MAX) || 10;
 const RATE_LIMIT_WINDOW_MS = Number(process.env.AI_RATE_LIMIT_WINDOW_MS) || 60_000;
 const rateHits = new Map();
@@ -25,20 +26,6 @@ function takeRateLimit(key) {
   return { ok: true, retryAfterSec: 0 };
 }
 
-function todayJakarta() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Jakarta',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).format(new Date());
-}
-
-function validDate(value) {
-  if (!DATE_RE.test(value)) return false;
-  const d = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
-}
 
 function parseRupiah(value) {
   if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? Math.round(value) : 0;

@@ -25,13 +25,11 @@ const isoDate = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : Strin
 
 export const toTx = (r) => ({
   id: r.id,
-  kind: r.kind,
   occurredOn: isoDate(r.occurred_on),
   amount: money(r.amount),
   accountId: r.account_id,
   categoryId: r.category_id ?? undefined,
-  note: r.note ?? undefined,
-  deletedAt: r.deleted_at
+  note: r.note ?? undefined
 });
 
 /**
@@ -56,8 +54,30 @@ export async function upsertBudgetLine(db, budgetMonthId, categoryId, planned) {
 }
 
 const MONTH_RE = /^\d{4}-\d{2}$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export const normalizeMonth = (v) =>
-  MONTH_RE.test(String(v ?? '')) ? String(v) : new Date().toISOString().slice(0, 7);
+/** Calendar date in the household's timezone (WIB), never the server's UTC date. */
+const jakartaDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Jakarta',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+});
+
+export const todayJakarta = () => jakartaDate.format(new Date());
+
+/** True only for a real YYYY-MM-DD calendar date. */
+export const validDate = (value) => {
+  if (!DATE_RE.test(String(value ?? ''))) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+};
+
+export const normalizeMonth = (v) => (MONTH_RE.test(String(v ?? '')) ? String(v) : todayJakarta().slice(0, 7));
 
 export const monthStart = (m) => `${normalizeMonth(m)}-01`;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Guards route params before they reach Postgres (an invalid uuid is a 22P02 error, not a 404). */
+export const isUuid = (v) => typeof v === 'string' && UUID_RE.test(v);

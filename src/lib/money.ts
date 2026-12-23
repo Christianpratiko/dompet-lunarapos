@@ -1,33 +1,8 @@
-import type { TxKind } from './types';
-
 const plain = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 
 /** Number only, no currency prefix: 1.300.000 */
 export function formatNumber(n: number): string {
   return plain.format(Math.round(n || 0));
-}
-
-/** Sign and label for a money movement by transaction kind.
- *  expense spends, income adds, transfer/saving only move money between pockets. */
-type MoneyTone = 'neutral' | 'positive' | 'muted';
-
-export function moneyKindMeta(kind: TxKind): { sign: '' | '+' | '-'; tone: MoneyTone; tag?: string } {
-  switch (kind) {
-    case 'income':
-      return { sign: '+', tone: 'positive' };
-    case 'transfer':
-      return { sign: '', tone: 'muted', tag: 'Pindah' };
-    case 'saving':
-      return { sign: '', tone: 'muted', tag: 'Tabung' };
-    default:
-      return { sign: '-', tone: 'neutral' };
-  }
-}
-
-/** "−Rp 12.000" / "+Rp 12.000" / "Rp 12.000", using a typographic minus. */
-export function formatSigned(n: number, kind: TxKind): string {
-  const { sign } = moneyKindMeta(kind);
-  return `${sign === '-' ? '\u2212' : sign}Rp ${formatNumber(Math.abs(n))}`;
 }
 
 /** Signed balance for an account or wallet: "−Rp 12.000" when in the red. */

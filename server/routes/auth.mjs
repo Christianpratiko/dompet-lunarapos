@@ -145,7 +145,7 @@ export function authCallbackRouter(pool) {
         audience: GOOGLE_CLIENT_ID
       });
       const p = ticket.getPayload();
-      if (!p?.sub || !p.email) return loginError(res, 'google_failed', next);
+      if (!p?.sub || !p.email || p.email_verified === false) return loginError(res, 'google_failed', next);
 
       const { rows } = await pool.query(
         `insert into users (google_sub, email, name, picture) values ($1,$2,$3,$4)

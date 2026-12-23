@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { OAuth2Client } from 'google-auth-library';
 
 export const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
-export const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
+const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
 export const GOOGLE_CONFIGURED = Boolean(GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET);
 export const DUMMY_ENABLED = !GOOGLE_CLIENT_ID && !GOOGLE_CLIENT_SECRET;
 export const COOKIE = 'dompet_session';
@@ -13,16 +13,31 @@ export const google = new OAuth2Client(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET);
 
 export const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 
+function decodeCookieValue(value) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    // A malformed escape must not turn every request into a 500: fall back to the raw value.
+    return value;
+  }
+}
+
 export function parseCookies(header = '') {
-  return Object.fromEntries(
-    header.split(';').map((p) => p.trim().split('=')).filter(([k]) => k).map(([k, ...v]) => [k, decodeURIComponent(v.join('='))])
-  );
+  const out = {};
+  for (const part of String(header ?? '').split(';')) {
+    const eq = part.indexOf('=');
+    if (eq < 0) continue;
+    const key = part.slice(0, eq).trim();
+    if (key) out[key] = decodeCookieValue(part.slice(eq + 1).trim());
+  }
+  return out;
 }
 
 /** Only allow same-origin relative paths as post-login destinations. */
 export function safeNextPath(value) {
   const raw = typeof value === 'string' ? value : '';
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '/';
+  // Backslashes are normalised to slashes by browsers, so `/\evil.com` is an open redirect.
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.includes('\\')) return '/';
   return raw;
 }
 
@@ -32,10 +47,19 @@ function firstHeader(value) {
   return raw.split(',')[0].trim();
 }
 
-/** Public origin of this request, honoring proxy headers from Cloudflare Tunnel. */
+const HOST_RE = /^[A-Za-z0-9.-]+(?::\d{1,5})?$/;
+
+/**
+ * Public origin of this request, honoring proxy headers from Cloudflare Tunnel.
+ * PUBLIC_ORIGIN pins it when set; otherwise forwarded headers are only accepted
+ * in a syntactically valid host shape (they still drive invite links, so never
+ * echo arbitrary header content back into a URL).
+ */
 export function requestOrigin(req) {
-  const proto = firstHeader(req.headers['x-forwarded-proto']) || (req.socket?.encrypted ? 'https' : 'http');
-  const host = firstHeader(req.headers['x-forwarded-host']) || firstHeader(req.headers.host) || `localhost:${process.env.PORT ?? 3000}`;
+  if (process.env.PUBLIC_ORIGIN) return process.env.PUBLIC_ORIGIN.replace(/\/+$/, '');
+  const proto = firstHeader(req.headers['x-forwarded-proto']) === 'https' ? 'https' : 'http';
+  const rawHost = firstHeader(req.headers['x-forwarded-host']) || firstHeader(req.headers.host);
+  const host = HOST_RE.test(rawHost) ? rawHost : `localhost:${process.env.PORT ?? 3000}`;
   return `${proto}://${host}`;
 }
 

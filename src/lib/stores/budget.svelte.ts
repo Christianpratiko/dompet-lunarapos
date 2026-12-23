@@ -122,15 +122,20 @@ export async function recordTransaction(input: {
   const occurredOn = input.occurredOn ?? todayISO();
   const saved = await api.createTx({
     clientId: uid(),
-    kind: 'expense',
     occurredOn,
     amount: input.amount,
     accountId: input.accountId,
     categoryId: input.categoryId,
     note: input.note
   });
-  budget.state = { ...budget.state, transactions: [saved, ...budget.state.transactions] };
-  shiftAccount(saved.accountId, -saved.amount);
+  // The store only holds one month: a transaction booked into another month
+  // must not be prepended or shift this month's account balances.
+  if (saved.occurredOn.slice(0, 7) === budget.state.month) {
+    budget.state = { ...budget.state, transactions: [saved, ...budget.state.transactions] };
+    shiftAccount(saved.accountId, -saved.amount);
+  } else {
+    await load(budget.state.month);
+  }
   return saved;
 }
 
@@ -139,13 +144,12 @@ export async function removeTransaction(id: string): Promise<void> {
   const removed = budget.state.transactions.find((t) => t.id === id);
   await api.deleteTx(id);
   budget.state = { ...budget.state, transactions: budget.state.transactions.filter((t) => t.id !== id) };
-  if (removed) shiftAccount(removed.accountId, removed.kind === 'income' ? -removed.amount : removed.amount);
+  if (removed) shiftAccount(removed.accountId, removed.amount);
 }
 
 export async function createAccount(input: {
   name: string;
   kind: Account['kind'];
-  openingBalance?: number;
   allocation?: number;
 }): Promise<Account> {
   const saved = await api.createAccount({ ...input, month: budget.state.month });

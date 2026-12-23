@@ -1,12 +1,10 @@
-export type CategoryGroup = 'income' | 'fixed' | 'variable' | 'saving';
-export type TxKind = 'expense' | 'income' | 'transfer' | 'saving';
+export type CategoryGroup = 'income' | 'fixed' | 'variable';
 
 export interface Account {
   id: string;
   name: string;
   kind: 'cash' | 'bank' | 'ewallet' | 'savings';
-  openingBalance: number;
-  /** Opening balance plus every movement booked to this account. */
+  /** Month balance: every movement booked to this account in the loaded month. */
   balance: number;
   /** Monthly envelope: how much of this account is planned for the loaded month. */
   allocation: number;
@@ -22,13 +20,11 @@ export interface Category {
 
 export interface Transaction {
   id: string;
-  kind: TxKind;
   occurredOn: string;
   amount: number;
   accountId: string;
   categoryId?: string;
   note?: string;
-  deletedAt?: string | null;
 }
 
 type HouseholdRole = 'owner' | 'member';
@@ -80,10 +76,6 @@ export interface ReceiptSuggestion {
   category: string;
   note: string;
   date: string;
-}
-
-export function isSpend(t: Transaction): boolean {
-  return t.kind === 'expense' && !t.deletedAt;
 }
 
 /** Account a new entry should start on: the user's default, else the first active one. */

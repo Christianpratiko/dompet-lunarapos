@@ -10,8 +10,8 @@ Kode dan komentar: Inggris.
 ## What this is
 
 `Dompet Keluarga` — budget PWA for a household: monthly envelopes
-(income / fixed / variable / saving), fast transaction entry, recurring item
-purchases, and per-category planned amounts.
+(income / fixed / variable), fast transaction entry, and per-category planned
+amounts.
 
 - Frontend: SvelteKit + Svelte 5 runes, TypeScript, static adapter (SPA).
 - API: Express + `pg` in `server/`, serves the built SPA too.
@@ -81,17 +81,18 @@ an older image than the working tree.
 
 ## Money invariants (do not break)
 
-- Transfer and saving transactions are **never** spending. Enforced by the DB
-  `check` constraint and by `isSpend()` / the `v_month_spend` view (the view is
-  a read-only reference; app queries filter `kind = 'expense'` directly).
+- Every transaction is an **expense**. Income is a plan category (`group_kind
+  = 'income'`) carrying a planned amount, never a transaction. Transfers and
+  savings are not modelled; retired rows are soft-deleted by the migration.
 - Actuals are always aggregated from transactions, never typed in by hand.
   Fixed-line "terbayar" is stored as a single expense transaction replaced via
   `PATCH /api/categories/:id/actual`; account actuals are aggregated from
-  expense transactions on that account.
+  transaction amounts on that account.
 - Delete is a soft delete (`deleted_at`); other devices must be able to observe it.
-- `client_id` is unique per household transaction/log: an offline retry can
+- `client_id` is unique per household transaction: an offline retry can
   never double-count money. POST is idempotent on `(household_id, client_id)`.
-- `transfer`/`saving` must not carry a `category_id`.
+- Account balance is month-scoped: negative sum of that month's expenses on
+  the account. There is no opening balance or carry-over.
 
 ## Conventions
 
@@ -152,7 +153,9 @@ an older image than the working tree.
 - Retired tables and columns (`kantongs`, `kantong_logs`, `kantong_budgets`,
   `item_templates`, `budget_lines.rollover`, `transactions.item_template_id`,
   `transactions.qty`, `transactions.unit_price`, `budget_months.status`,
-  `v_month_spend`) are dropped by the cleanup block at the end of
+  `v_month_spend`, `transactions.kind`, `transactions.counter_account_id`,
+  `transactions.created_by`, `households.currency`, `households.created_by`,
+  `accounts.opening_balance`) are dropped by the cleanup block at the end of
   `server/schema.sql`. They are no longer written or read.
 - `POST /api/ai/receipt` is rate limited per user in memory
   (`AI_RATE_LIMIT_MAX` default 10 per `AI_RATE_LIMIT_WINDOW_MS` default 60000

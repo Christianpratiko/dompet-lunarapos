@@ -13,7 +13,7 @@
 
   const next = $derived.by(() => {
     const raw = page.url.searchParams.get('next') ?? '';
-    return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/';
+    return raw.startsWith('/') && !raw.startsWith('//') && !raw.includes('\\') ? raw : '/';
   });
   const googleHref = $derived(
     next !== '/' ? `/api/auth/google/start?next=${encodeURIComponent(next)}` : '/api/auth/google/start'

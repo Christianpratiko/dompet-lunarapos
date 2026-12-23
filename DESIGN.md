@@ -118,7 +118,7 @@ state only**:
 
 | Name | Value | Role | Token |
 |---|---|---|---|
-| Success | `#34c759` | Envelope "aman", income dot | `--success` |
+| Success | `#34c759` | Envelope "aman", sisa anggaran | `--success` |
 | Warning | `#ff9f0a` | Envelope "tipis" | `--warning` |
 | Danger | `#ff3b30` | Envelope "lewat", expense dot, delete | `--danger` |
 
@@ -129,20 +129,9 @@ explicit message.
 
 ### Money Movement (app extension)
 
-Semantic colors also encode the direction of money in list rows. One helper
-owns the rule (`formatSigned` / `moneyKindMeta` in `src/lib/money.ts`), so a
-row never hand-assembles a sign:
-
-| Kind | Rendering | Color | Extra |
-|---|---|---|---|
-| `expense` | `−Rp 12.000` (typographic minus) | `--fg` | — |
-| `income` | `+Rp 12.000` | `--success` | — |
-| `transfer` | `Rp 12.000` | `--muted` | `Pindah` tag |
-| `saving` | `Rp 12.000` | `--muted` | `Tabung` tag |
-
-Transfer and saving never read as spending: no minus, no danger color, and
-the tag states what happened. The color reinforces the sign; the sign and tag
-are the source of truth.
+Every transaction is an expense, so list rows render one shape: `−Rp 12.000`
+with a typographic minus and `--fg`. Income is a plan line, not a movement;
+balances use `formatBalance()` for the signed form (`−Rp` when negative).
 
 ### Gradient System
 

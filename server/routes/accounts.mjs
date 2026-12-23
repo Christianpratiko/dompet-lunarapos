@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { monthStart, normalizeMonth, ensureBudgetMonth } from '../db.mjs';
+import { monthStart, normalizeMonth, ensureBudgetMonth, isUuid } from '../db.mjs';
 import { requireHousehold } from '../households.mjs';
 
 /** Accounts are the monthly envelopes: manage them and their allocation per month. */
@@ -12,14 +12,13 @@ export function accountsRouter(pool) {
       const householdId = req.household.id;
       const name = String(req.body?.name ?? '').trim().slice(0, 120);
       const kind = ['cash', 'bank', 'ewallet', 'savings'].includes(req.body?.kind) ? req.body.kind : 'cash';
-      const openingBalance = Number(req.body?.openingBalance ?? 0) || 0;
       const allocation = Math.max(0, Number(req.body?.allocation ?? 0) || 0);
       const month = monthStart(req.body?.month ?? normalizeMonth());
       if (!name) return res.status(400).json({ error: 'name required' });
       const { rows } = await pool.query(
-        `insert into accounts (household_id, name, kind, opening_balance)
-         values ($1, $2, $3, $4) returning *`,
-        [householdId, name, kind, openingBalance]
+        `insert into accounts (household_id, name, kind)
+         values ($1, $2, $3) returning *`,
+        [householdId, name, kind]
       );
       const a = rows[0];
       // Always register it for the month, even with a 0 allocation, so it is
@@ -35,8 +34,7 @@ export function accountsRouter(pool) {
         id: a.id,
         name: a.name,
         kind: a.kind,
-        openingBalance: Number(a.opening_balance),
-        balance: Number(a.opening_balance),
+        balance: 0,
         allocation
       });
     } catch (e) {
@@ -50,6 +48,7 @@ export function accountsRouter(pool) {
     try {
       const accountId = req.body?.accountId ?? null;
       if (accountId !== null) {
+        if (!isUuid(accountId)) return res.status(404).json({ error: 'not found' });
         const { rows } = await pool.query(
           'select id from accounts where id = $1 and household_id = $2 and archived = false',
           [accountId, req.household.id]
@@ -66,6 +65,7 @@ export function accountsRouter(pool) {
 
   r.patch('/accounts/:id', requireHouseholdCtx, async (req, res, next) => {
     try {
+      if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
       const body = req.body ?? {};
       const fields = [];
       const values = [];
@@ -77,34 +77,56 @@ export function accountsRouter(pool) {
         values.push(body.kind);
         fields.push(`kind = $${values.length}`);
       }
-      const hasAllocation = Number.isFinite(Number(body.allocation)) && body.allocation !== null;
+      const hasAllocation =
+        body.allocation !== null &&
+        body.allocation !== undefined &&
+        body.allocation !== '' &&
+        Number.isFinite(Number(body.allocation));
       if (!fields.length && !hasAllocation) return res.status(400).json({ error: 'nothing to update' });
-      if (fields.length) {
-        values.push(req.params.id, req.household.id);
-        const { rowCount } = await pool.query(
-          `update accounts set ${fields.join(', ')}
-           where id = $${values.length - 1} and household_id = $${values.length} and archived = false`,
-          values
-        );
-        if (!rowCount) return res.status(404).json({ error: 'not found' });
+
+      const client = await pool.connect();
+      try {
+        await client.query('begin');
+        if (fields.length) {
+          values.push(req.params.id, req.household.id);
+          const { rowCount } = await client.query(
+            `update accounts set ${fields.join(', ')}
+             where id = $${values.length - 1} and household_id = $${values.length} and archived = false`,
+            values
+          );
+          if (!rowCount) {
+            await client.query('rollback');
+            return res.status(404).json({ error: 'not found' });
+          }
+        } else {
+          const { rows: aRows } = await client.query(
+            'select id from accounts where id = $1 and household_id = $2 and archived = false',
+            [req.params.id, req.household.id]
+          );
+          if (!aRows[0]) {
+            await client.query('rollback');
+            return res.status(404).json({ error: 'not found' });
+          }
+        }
+        if (hasAllocation) {
+          const allocation = Math.max(0, Number(body.allocation));
+          const month = monthStart(body.month ?? normalizeMonth());
+          const budgetMonthId = await ensureBudgetMonth(client, req.household.id, month);
+          await client.query(
+            `insert into account_budgets (household_id, account_id, budget_month_id, allocation)
+             values ($1, $2, $3, $4)
+             on conflict (account_id, budget_month_id) do update set allocation = excluded.allocation`,
+            [req.household.id, req.params.id, budgetMonthId, allocation]
+          );
+        }
+        await client.query('commit');
+        res.json({ ok: true });
+      } catch (e) {
+        await client.query('rollback').catch(() => {});
+        throw e;
+      } finally {
+        client.release();
       }
-      if (hasAllocation) {
-        const allocation = Math.max(0, Number(body.allocation));
-        const month = monthStart(body.month ?? normalizeMonth());
-        const { rows: aRows } = await pool.query(
-          'select id from accounts where id = $1 and household_id = $2 and archived = false',
-          [req.params.id, req.household.id]
-        );
-        if (!aRows[0]) return res.status(404).json({ error: 'not found' });
-        const budgetMonthId = await ensureBudgetMonth(pool, req.household.id, month);
-        await pool.query(
-          `insert into account_budgets (household_id, account_id, budget_month_id, allocation)
-           values ($1, $2, $3, $4)
-           on conflict (account_id, budget_month_id) do update set allocation = excluded.allocation`,
-          [req.household.id, req.params.id, budgetMonthId, allocation]
-        );
-      }
-      res.json({ ok: true });
     } catch (e) {
       next(e);
     }
@@ -113,6 +135,7 @@ export function accountsRouter(pool) {
   /** Archive an account, but never the last active one: every entry needs a source. */
   r.delete('/accounts/:id', requireHouseholdCtx, async (req, res, next) => {
     try {
+      if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
       const householdId = req.household.id;
       const { rows: active } = await pool.query(
         'select count(*)::int n from accounts where household_id = $1 and archived = false',

@@ -1,27 +1,24 @@
 import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import { requestOrigin, requireUser as makeRequireUser, userFromRequest } from './auth.mjs';
+import { isUuid } from './db.mjs';
 
 const DEFAULT_ACCOUNT = 'Tunai';
 
 async function insertHousehold(client, userId, name) {
   const { rows: [h] } = await client.query(
-    'insert into households (name, created_by) values ($1, $2) returning id, name',
-    [name, userId]
+    'insert into households (name) values ($1) returning id, name',
+    [name]
   );
   await client.query(
     "insert into household_members (household_id, user_id, role) values ($1, $2, 'owner')",
     [h.id, userId]
   );
   await client.query(
-    "insert into accounts (household_id, name, kind, opening_balance) values ($1, $2, 'cash', 0)",
+    "insert into accounts (household_id, name, kind) values ($1, $2, 'cash')",
     [h.id, DEFAULT_ACCOUNT]
   );
   return h;
-}
-
-async function createHouseholdForUser(client, userId, name) {
-  return insertHousehold(client, userId, name);
 }
 
 /** Returns the user's single household, or null when they have not created/joined one yet. */
@@ -132,7 +129,7 @@ export function householdsRouter(pool) {
         await client.query('rollback');
         return res.status(409).json({ error: 'already_in_household' });
       }
-      const h = await createHouseholdForUser(client, req.user.id, name);
+      const h = await insertHousehold(client, req.user.id, name);
       await client.query('update users set active_household_id = $1 where id = $2', [h.id, req.user.id]);
       await client.query('commit');
       res.status(201).json({ id: h.id, name: h.name, role: 'owner' });
@@ -147,6 +144,7 @@ export function householdsRouter(pool) {
 
   r.patch('/households/:id', requireUser, async (req, res, next) => {
     try {
+      if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
       const name = String(req.body?.name ?? '').trim().slice(0, 80);
       if (!name) return res.status(400).json({ error: 'name required' });
       const { rows } = await pool.query(
@@ -166,6 +164,9 @@ export function householdsRouter(pool) {
 
   /** Owner removes another member from the household. */
   r.delete('/households/:id/members/:userId', requireUser, async (req, res, next) => {
+    if (!isUuid(req.params.id) || !isUuid(req.params.userId)) {
+      return res.status(404).json({ error: 'not_found' });
+    }
     const client = await pool.connect();
     try {
       await client.query('begin');
@@ -219,6 +220,7 @@ export function householdsRouter(pool) {
 
   /** Member leaves a household; an owner leaving promotes the earliest other member. */
   r.post('/households/:id/leave', requireUser, async (req, res, next) => {
+    if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not_member' });
     const client = await pool.connect();
     try {
       await client.query('begin');
@@ -279,6 +281,7 @@ export function householdsRouter(pool) {
 
   /** Owner permanently deletes the household and all of its budget data. */
   r.delete('/households/:id', requireUser, async (req, res, next) => {
+    if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not_found' });
     const client = await pool.connect();
     try {
       await client.query('begin');
@@ -314,6 +317,7 @@ export function householdsRouter(pool) {
   /** Creates a one-time invite link for a household the user belongs to. */
   r.post('/households/:id/invites', requireUser, async (req, res, next) => {
     try {
+      if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
       const { rows: memberRows } = await pool.query(
         'select 1 from household_members where household_id = $1 and user_id = $2',
         [req.params.id, req.user.id]

@@ -43,12 +43,24 @@
   let dragOver = $state(false);
   let scanInput: HTMLInputElement | undefined = $state();
 
+  const monthEnd = $derived.by(() => {
+    const [y, m] = budget.state.month.split('-').map(Number);
+    return `${budget.state.month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
+  });
+
+  /** The transaction belongs to the loaded month: clamp any date outside its range. */
+  function clampDate(iso: string): string {
+    const month = budget.state.month;
+    if (iso.slice(0, 7) !== month) return defaultDate();
+    return iso;
+  }
+
   function applySuggestion(s: ReceiptSuggestion) {
     if (Number.isFinite(s.amount) && s.amount > 0) addAmount = String(Math.round(s.amount));
     if (s.category && validCategories.has(s.category)) addCategory = s.category;
     const note = s.note?.trim();
     if (note) addNote = note;
-    if (/^\d{4}-\d{2}-\d{2}$/.test(s.date)) addDate = s.date;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s.date)) addDate = clampDate(s.date);
   }
 
   async function runScan(dataUrl: string) {
@@ -153,6 +165,10 @@
     const parts = addCategory.split(':');
     const note = addNote.trim();
     const occurredOn = addDate || defaultDate();
+    if (occurredOn.slice(0, 7) !== budget.state.month) {
+      addError = `Tanggal harus di bulan ${budget.state.month}.`;
+      return;
+    }
     if (!addSource) {
       addError = 'Pilih sumber dana (rekening).';
       return;
@@ -313,7 +329,7 @@
 
       <div class="form-row">
         <label for="tx-date">Tanggal</label>
-        <input id="tx-date" type="date" bind:value={addDate} />
+        <input id="tx-date" type="date" bind:value={addDate} min={`${budget.state.month}-01`} max={monthEnd} />
       </div>
 
       <div class="form-row amount-row">

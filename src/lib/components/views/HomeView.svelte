@@ -94,10 +94,10 @@
     </div>
   </div>
 
-  <div class="segmented" role="tablist" aria-label="Filter pengeluaran">
-    <button type="button" class:active={homeFilter === 'all'} onclick={() => (homeFilter = 'all')}>Semua</button>
-    <button type="button" class:active={homeFilter === 'fixed'} onclick={() => (homeFilter = 'fixed')}>Tetap</button>
-    <button type="button" class:active={homeFilter === 'variable'} onclick={() => (homeFilter = 'variable')}>Harian</button>
+  <div class="segmented" role="group" aria-label="Filter pengeluaran">
+    <button type="button" class:active={homeFilter === 'all'} aria-pressed={homeFilter === 'all'} onclick={() => (homeFilter = 'all')}>Semua</button>
+    <button type="button" class:active={homeFilter === 'fixed'} aria-pressed={homeFilter === 'fixed'} onclick={() => (homeFilter = 'fixed')}>Tetap</button>
+    <button type="button" class:active={homeFilter === 'variable'} aria-pressed={homeFilter === 'variable'} onclick={() => (homeFilter = 'variable')}>Harian</button>
   </div>
 
   {#if homeFilter === 'all' || homeFilter === 'fixed'}

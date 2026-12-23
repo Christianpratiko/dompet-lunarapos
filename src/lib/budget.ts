@@ -1,5 +1,4 @@
 import type { Account, BudgetState, Category, Transaction } from './types';
-import { isSpend } from './types';
 
 export interface PlanSummary {
   income: number;
@@ -48,7 +47,7 @@ function spendByCategory(transactions: Transaction[]): Map<string, number> {
   if (index) return index;
   index = new Map();
   for (const t of transactions) {
-    if (!isSpend(t) || !t.categoryId) continue;
+    if (!t.categoryId) continue;
     index.set(t.categoryId, (index.get(t.categoryId) ?? 0) + t.amount);
   }
   spendIndexes.set(transactions, index);
@@ -57,7 +56,7 @@ function spendByCategory(transactions: Transaction[]): Map<string, number> {
 
 /** Spend transactions for one category in the loaded month (transactions are already month-scoped). */
 function categoryTransactions(state: BudgetState, categoryId: string): Transaction[] {
-  return state.transactions.filter((t) => isSpend(t) && t.categoryId === categoryId);
+  return state.transactions.filter((t) => t.categoryId === categoryId);
 }
 
 /** Actual spend for one category in the loaded month. */
@@ -131,7 +130,7 @@ export function accountStats(state: BudgetState, account: Account): AccountStats
   const planned = account.allocation;
   let actual = 0;
   for (const t of state.transactions) {
-    if (t.accountId === account.id && !t.deletedAt && t.kind === 'expense') actual += t.amount;
+    if (t.accountId === account.id) actual += t.amount;
   }
   return { planned, actual, remaining: planned - actual };
 }
@@ -143,5 +142,5 @@ export function totalAccountBalance(accounts: Account[]): number {
 
 /** Month transactions of one account, newest first. */
 export function accountTransactions(state: BudgetState, accountId: string): Transaction[] {
-  return state.transactions.filter((t) => t.accountId === accountId && !t.deletedAt);
+  return state.transactions.filter((t) => t.accountId === accountId);
 }

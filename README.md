@@ -27,8 +27,9 @@ Tombol **Transaksi Baru** (FAB +) memuat kartu isi cepat dengan dua mode:
   (`POST /api/ai/text` `{"text": "...", "today": "YYYY-MM-DD"}`).
 
 Kedua mode mengisi nominal, pos anggaran, keterangan, dan tanggal di form.
-Tidak ada yang tersimpan sampai pengguna menekan **Simpan**. Teks dipotong ke
-4000 karakter; teks kosong ditolak dengan `invalid_text`.
+Tanggal dibatasi ke bulan yang sedang dibuka. Tidak ada yang tersimpan sampai
+pengguna menekan **Simpan**. Teks dipotong ke 4000 karakter; teks kosong
+ditolak dengan `invalid_text`.
 
 Aktifkan dengan variabel env di `.env` (lihat `.env.example`):
 
@@ -95,7 +96,7 @@ flowchart LR
 
 ## Invarian uang
 
-- Transfer dan tabungan tidak pernah dihitung sebagai pengeluaran (constraint DB + `isSpend()` di klien dan filter `kind = 'expense'` di query).
+- Semua transaksi adalah pengeluaran (`transactions` tanpa kolom `kind`); pemasukan hanya baris rencana (`categories.group_kind = 'income'`) dan tidak pernah menjadi transaksi.
 - Actual selalu agregat transaksi, tidak pernah diketik manual.
 - Hapus = soft delete (`deleted_at`), jadi device lain bisa melihat penghapusan.
 - `client_id` unik per keluarga: retry offline tidak bisa menggandakan uang.

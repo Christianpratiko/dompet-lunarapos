@@ -133,7 +133,7 @@
   .form-row select { color: var(--accent); font-weight: 500; }
   .form-row input[type='date'] { font-size: 0.8125rem; font-weight: 500; }
   .amount-field { font-weight: 600; color: var(--accent) !important; width: 160px; }
-  .amount-field.short { width: 80px; }
+
   .amount-field.bold { font-size: 0.9375rem; font-weight: 600; }
   .form-error { color: var(--danger); font-size: 0.75rem; text-align: center; }
 

@@ -4,7 +4,7 @@
   import { askConfirm } from '$lib/stores/confirm.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { categoryProgress } from '$lib/budget';
-  import { formatNumber, formatSigned, moneyKindMeta, shortDate } from '$lib/money';
+  import { formatNumber, shortDate } from '$lib/money';
   import type { Category, Transaction } from '$lib/types';
 
   let {
@@ -40,18 +40,15 @@
   <div class="sheet-body">
     <div class="list-card">
       {#each transactions as tx (tx.id)}
-        {@const meta = moneyKindMeta(tx.kind)}
         <div class="row">
           <div class="row-main">
             <span class="row-title">{tx.note ?? category.name}</span>
             <span class="row-sub">
-              {shortDate(tx.occurredOn)}{meta.tag ? ` · ${meta.tag}` : ''}
+              {shortDate(tx.occurredOn)}
             </span>
           </div>
           <div class="row-right inline">
-            <span class="row-amount" class:green={meta.tone === 'positive'} class:muted={meta.tone === 'muted'}>
-              {formatSigned(tx.amount, tx.kind)}
-            </span>
+            <span class="row-amount">−Rp {formatNumber(tx.amount)}</span>
             <button type="button" class="x-btn" aria-label="Hapus transaksi" onclick={() => deleteTx(tx)}>✕</button>
           </div>
         </div>

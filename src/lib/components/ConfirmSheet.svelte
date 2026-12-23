@@ -1,6 +1,15 @@
 <script lang="ts">
   import { confirmDialog, closeConfirm, runConfirm } from '$lib/stores/confirm.svelte';
+
+  function onKeydown(e: KeyboardEvent) {
+    if (confirmDialog.open && e.key === 'Escape') {
+      e.preventDefault();
+      closeConfirm();
+    }
+  }
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 {#if confirmDialog.open}
   <div class="overlay center-bottom">

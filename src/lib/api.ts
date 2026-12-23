@@ -101,7 +101,6 @@ export const api = {
   createAccount: (body: {
     name: string;
     kind: Account['kind'];
-    openingBalance?: number;
     allocation?: number;
     month: string;
   }) => req<Account>('/api/accounts', { method: 'POST', body: JSON.stringify(body) }),

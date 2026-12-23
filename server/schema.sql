@@ -2,39 +2,8 @@
 
 create extension if not exists pgcrypto;
 
--- Legacy tables from the retired kantong model. They must stay in place until
--- every deployment has migrated their rows into accounts (see the migration at
--- the end of this file), so they are declared empty here and never written.
-create table if not exists kantongs (
-  id uuid primary key default gen_random_uuid(),
-  household_id uuid references households(id) on delete cascade,
-  name text not null,
-  color text not null default '#0071E3',
-  sort_order int not null default 0,
-  archived bool not null default false,
-  created_at timestamptz not null default now()
-);
-create table if not exists kantong_logs (
-  id uuid primary key default gen_random_uuid(),
-  household_id uuid references households(id) on delete cascade,
-  client_id uuid not null,
-  kantong_id uuid not null references kantongs(id) on delete cascade,
-  occurred_on date not null,
-  amount numeric(14,2) not null check (amount > 0),
-  description text not null default '',
-  updated_at timestamptz not null default now(),
-  deleted_at timestamptz,
-  account_id uuid references accounts(id)
-);
-alter table kantong_logs add column if not exists account_id uuid references accounts(id);
-create table if not exists kantong_budgets (
-  id uuid primary key default gen_random_uuid(),
-  household_id uuid references households(id) on delete cascade,
-  kantong_id uuid not null references kantongs(id) on delete cascade,
-  budget_month_id uuid not null references budget_months(id) on delete cascade,
-  allocation numeric(14,2) not null default 0,
-  unique (kantong_id, budget_month_id)
-);
+-- The retired kantong tables are not declared: a database that still has them
+-- is migrated at the end of this file, which drops them afterwards.
 
 -- People allowed to sign in. Rows are created on first successful Google login.
 create table if not exists users (
@@ -61,8 +30,6 @@ create index if not exists sessions_user_idx on sessions(user_id);
 create table if not exists households (
   id uuid primary key default gen_random_uuid(),
   name text not null default 'Keluarga',
-  currency text not null default 'IDR',
-  created_by uuid references users(id) on delete set null,
   created_at timestamptz not null default now()
 );
 
@@ -92,7 +59,6 @@ create table if not exists accounts (
   household_id uuid not null references households(id) on delete cascade,
   name text not null,
   kind text not null check (kind in ('cash','bank','ewallet','savings')),
-  opening_balance numeric(14,2) not null default 0,
   archived bool not null default false
 );
 alter table accounts add column if not exists household_id uuid references households(id) on delete cascade;
@@ -102,7 +68,7 @@ alter table users add column if not exists default_account_id uuid references ac
 create table if not exists categories (
   id uuid primary key default gen_random_uuid(),
   household_id uuid not null references households(id) on delete cascade,
-  group_kind text not null check (group_kind in ('income','fixed','variable','saving')),
+  group_kind text not null check (group_kind in ('income','fixed','variable')),
   name text not null,
   sort_order int not null default 0,
   archived bool not null default false
@@ -128,21 +94,13 @@ create table if not exists transactions (
   id uuid primary key default gen_random_uuid(),
   household_id uuid not null references households(id) on delete cascade,
   client_id uuid not null,
-  kind text not null check (kind in ('expense','income','transfer','saving')),
   occurred_on date not null,
   amount numeric(14,2) not null check (amount > 0),
   account_id uuid not null references accounts(id),
-  counter_account_id uuid references accounts(id),
   category_id uuid references categories(id),
   note text,
-  created_by text not null default 'me',
   updated_at timestamptz not null default now(),
-  deleted_at timestamptz,
-  check (
-    (kind = 'transfer' and counter_account_id is not null and category_id is null)
-    or (kind = 'saving' and counter_account_id is not null)
-    or (kind in ('expense','income') and counter_account_id is null and category_id is not null)
-  )
+  deleted_at timestamptz
 );
 alter table transactions add column if not exists household_id uuid references households(id) on delete cascade;
 
@@ -164,29 +122,42 @@ declare
   legacy_id uuid;
   first_user uuid;
   legacy_backfill boolean := false;
+  kantong_unscoped boolean := false;
 begin
   select id into first_user from users order by created_at limit 1;
+
+  -- The kantong tables may be gone: reference them only through dynamic SQL,
+  -- which is parsed at execution time, unlike a plain statement in an IF.
+  if to_regclass('kantongs') is not null then
+    execute 'select exists (select 1 from kantongs where household_id is null)' into kantong_unscoped;
+  end if;
 
   if exists (select 1 from accounts where household_id is null)
      or exists (select 1 from categories where household_id is null)
      or exists (select 1 from budget_months where household_id is null)
      or exists (select 1 from transactions where household_id is null)
-     or exists (select 1 from kantongs where household_id is null) then
+     or kantong_unscoped then
     legacy_backfill := true;
     select id into legacy_id from households order by created_at limit 1;
     if legacy_id is null then
-      insert into households (name, created_by) values ('Keluarga', first_user) returning id into legacy_id;
+      insert into households (name) values ('Keluarga') returning id into legacy_id;
     end if;
     update accounts set household_id = legacy_id where household_id is null;
     update categories set household_id = legacy_id where household_id is null;
     update budget_months set household_id = legacy_id where household_id is null;
     update transactions set household_id = legacy_id where household_id is null;
-    update kantongs set household_id = legacy_id where household_id is null;
+    if to_regclass('kantongs') is not null then
+      execute 'update kantongs set household_id = $1 where household_id is null' using legacy_id;
+    end if;
   end if;
 
-  update kantong_logs kl set household_id = k.household_id
-  from kantongs k
-  where k.id = kl.kantong_id and kl.household_id is null;
+  if to_regclass('kantongs') is not null and to_regclass('kantong_logs') is not null then
+    execute $q$
+      update kantong_logs kl set household_id = k.household_id
+      from kantongs k
+      where k.id = kl.kantong_id and kl.household_id is null
+    $q$;
+  end if;
 
   -- Old single-household users all shared the existing household. Only run
   -- when legacy unscoped data was actually migrated above; a fresh user with
@@ -194,7 +165,7 @@ begin
   if legacy_backfill and exists (select 1 from users) and not exists (select 1 from household_members) then
     select id into legacy_id from households order by created_at limit 1;
     if legacy_id is null then
-      insert into households (name, created_by) values ('Keluarga', first_user) returning id into legacy_id;
+      insert into households (name) values ('Keluarga') returning id into legacy_id;
     end if;
     insert into household_members (household_id, user_id, role)
     select legacy_id, u.id, case when u.id = first_user then 'owner' else 'member' end
@@ -232,11 +203,8 @@ begin
     and not exists (select 1 from categories c where c.household_id = h.id)
     and not exists (select 1 from transactions t where t.household_id = h.id)
     and not exists (select 1 from budget_months bm where bm.household_id = h.id)
-    and not exists (select 1 from kantongs k where k.household_id = h.id)
-    and not exists (select 1 from kantong_logs kl where kl.household_id = h.id)
     and not exists (select 1 from accounts a
-                    where a.household_id = h.id
-                      and (a.opening_balance <> 0 or a.name <> 'Tunai'));
+                    where a.household_id = h.id and a.name <> 'Tunai');
 end $$;
 
 -- One household per user: create or join, never both / never several.
@@ -272,7 +240,10 @@ declare
   k record;
   new_account uuid;
 begin
-  if to_regclass('kantongs') is null then
+  if to_regclass('kantongs') is null or to_regclass('kantong_logs') is null or to_regclass('kantong_budgets') is null then
+    drop table if exists kantong_budgets;
+    drop table if exists kantong_logs;
+    drop table if exists kantongs;
     return;
   end if;
   for k in select * from kantongs where archived = false loop
@@ -282,8 +253,8 @@ begin
     order by a.archived, a.id
     limit 1;
     if new_account is null then
-      insert into accounts (household_id, name, kind, opening_balance)
-      values (k.household_id, k.name, 'cash', 0)
+      insert into accounts (household_id, name, kind)
+      values (k.household_id, k.name, 'cash')
       returning id into new_account;
     end if;
 
@@ -293,16 +264,16 @@ begin
     where kb.kantong_id = k.id
     on conflict (account_id, budget_month_id) do update set allocation = excluded.allocation;
 
-    insert into transactions (household_id, client_id, kind, occurred_on, amount, account_id, note)
-    select kl.household_id, kl.client_id, 'expense', kl.occurred_on, kl.amount, new_account, kl.description
+    insert into transactions (household_id, client_id, occurred_on, amount, account_id, note)
+    select kl.household_id, kl.client_id, kl.occurred_on, kl.amount, new_account, kl.description
     from kantong_logs kl
     where kl.kantong_id = k.id and kl.deleted_at is null
     on conflict (household_id, client_id) do nothing;
   end loop;
 
   -- Logs booked straight to an account without a kantong.
-  insert into transactions (household_id, client_id, kind, occurred_on, amount, account_id, note)
-  select kl.household_id, kl.client_id, 'expense', kl.occurred_on, kl.amount, kl.account_id, kl.description
+  insert into transactions (household_id, client_id, occurred_on, amount, account_id, note)
+  select kl.household_id, kl.client_id, kl.occurred_on, kl.amount, kl.account_id, kl.description
   from kantong_logs kl
   where kl.deleted_at is null and kl.account_id is not null
   on conflict (household_id, client_id) do nothing;
@@ -323,3 +294,33 @@ drop table if exists item_templates;
 alter table budget_lines drop column if exists rollover;
 alter table budget_months drop column if exists status;
 drop view if exists v_month_spend;
+
+-- Retired model: every transaction is an expense. Older databases may still
+-- hold income/transfer/saving rows from the kantong era; they were never
+-- created by the current UI. Soft-delete them first (kept for audit, never
+-- counted) before dropping the kind/counter columns and their checks.
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = current_schema() and table_name = 'transactions' and column_name = 'kind'
+  ) then
+    update transactions set deleted_at = now() where kind <> 'expense' and deleted_at is null;
+  end if;
+end $$;
+alter table transactions drop column if exists kind;
+alter table transactions drop column if exists counter_account_id;
+
+-- Category groups are income / fixed / variable; fold any stray 'saving'
+-- category into variable before tightening the check constraint.
+update categories set group_kind = 'variable' where group_kind = 'saving';
+alter table categories drop constraint if exists categories_group_kind_check;
+alter table categories add constraint categories_group_kind_check
+  check (group_kind in ('income','fixed','variable'));
+
+-- Unused columns: currency was always IDR, opening_balance was never part of
+-- the month balance, and created_by was never read.
+alter table households drop column if exists currency;
+alter table households drop column if exists created_by;
+alter table transactions drop column if exists created_by;
+alter table accounts drop column if exists opening_balance;
