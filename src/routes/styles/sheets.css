@@ -50,6 +50,7 @@
   .sheet-head-row h3 { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; }
   .sheet-title { font-size: 0.9375rem; font-weight: 600; }
   .head-action { border: 0; background: transparent; color: var(--accent); font-size: 0.875rem; padding: 0; }
+  .sheet-head-actions { display: inline-flex; align-items: center; gap: var(--space-3); }
   .head-action.strong { font-weight: 600; }
   .head-action:disabled { opacity: 0.45; cursor: default; }
   .close-round {

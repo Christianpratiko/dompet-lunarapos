@@ -59,6 +59,26 @@
     draft = '';
   }
 
+  function chatTranscript(): string {
+    return assistant.messages
+      .map((msg) => {
+        const who = msg.role === 'user' ? 'Kamu' : 'Asisten';
+        const text = msg.text.trim() || (msg.role === 'user' && msg.image ? '[Gambar]' : '');
+        return `${who}: ${text}`;
+      })
+      .join('\n\n');
+  }
+
+  async function copyChat() {
+    if (assistant.messages.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(chatTranscript());
+      showToast('Riwayat chat disalin');
+    } catch {
+      showToast('Gagal menyalin riwayat chat', 'error');
+    }
+  }
+
   function quickSummary() {
     if (busy) return;
     void sendAssistant(
@@ -130,12 +150,20 @@
     <div class="sheet-head-row">
       <button type="button" class="head-action" onclick={onClose}>Tutup</button>
       <span class="sheet-title">Asisten <span class="ai-badge">AI</span></span>
-      <button
-        type="button"
-        class="head-action"
-        onclick={resetChat}
-        disabled={busy || assistant.messages.length === 0}
-      >Baru</button>
+      <span class="sheet-head-actions">
+        <button
+          type="button"
+          class="head-action"
+          onclick={copyChat}
+          disabled={busy || assistant.messages.length === 0}
+        >Salin</button>
+        <button
+          type="button"
+          class="head-action"
+          onclick={resetChat}
+          disabled={busy || assistant.messages.length === 0}
+        >Baru</button>
+      </span>
     </div>
   </div>
   <div class="sheet-body assistant-body" bind:this={bodyEl} aria-busy={assistant.busy}>
