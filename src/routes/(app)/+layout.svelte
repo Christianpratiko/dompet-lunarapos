@@ -415,7 +415,14 @@
       <AccountEditSheet account={editAccount} onClose={() => (accountEditId = null)} onDeleted={() => (shell.activeAccountId = null)} />
     {/if}
     {#if fixedCat}
-      <FixedActualSheet category={fixedCat} onClose={() => (fixedId = '')} onAddPayment={(categoryId) => openAdd(`fixed:${categoryId}`)} />
+      <FixedActualSheet
+        category={fixedCat}
+        onClose={() => (fixedId = '')}
+        onAddPayment={(categoryId) => {
+          fixedId = '';
+          openAdd(`fixed:${categoryId}`);
+        }}
+      />
     {/if}
     {#if monthOpen}
       <MonthSheet currentMonth={data.month} cycleStartDay={cycleDay} onClose={() => (monthOpen = false)} onSelect={changeMonthTo} />

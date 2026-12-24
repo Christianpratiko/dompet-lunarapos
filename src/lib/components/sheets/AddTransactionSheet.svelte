@@ -163,8 +163,14 @@
     </div>
 
     <div class="list-card form-card">
-      <div class="form-row category-row">
       <div class="form-row amount-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 30, easing: easeAppleOut }}>
+        <label for="tx-amount">Nominal</label>
+        <div class="amount-input-wrap">
+          <span class="rp-big" aria-hidden="true">Rp</span>
+          <input id="tx-amount" class="amount-input" type="text" inputmode="numeric" required placeholder="0" use:amountInput={{ value: addAmount, oninput: (v) => (addAmount = v) }} />
+        </div>
+      </div>
+
       <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 50, easing: easeAppleOut }}>
         <label for="tx-category">Pos Anggaran</label>
         <select id="tx-category" bind:value={addCategory}>
@@ -196,14 +202,6 @@
       <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 90, easing: easeAppleOut }}>
         <label for="tx-date">Tanggal</label>
         <input id="tx-date" type="date" bind:value={addDate} min={bounds.start} max={periodEnd} />
-      </div>
-
-      <div class="form-row amount-row">
-        <label for="tx-amount">Nominal</label>
-        <div class="amount-input-wrap">
-          <span class="rp-big" aria-hidden="true">Rp</span>
-          <input id="tx-amount" class="amount-input" type="text" inputmode="numeric" required placeholder="0" use:amountInput={{ value: addAmount, oninput: (v) => (addAmount = v) }} />
-        </div>
       </div>
     </div>
   </form>
