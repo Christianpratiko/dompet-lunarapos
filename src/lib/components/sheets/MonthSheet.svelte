@@ -51,14 +51,16 @@
         <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
       </button>
     </div>
-    <div class="month-grid">
-      {#each MONTHS as m, idx (m)}
-        {@const value = `${pickerYear}-${String(idx + 1).padStart(2, '0')}`}
-        <button type="button" class="month-cell" class:selected={value === currentMonth} onclick={() => pickMonth(idx, pickerYear)}>
-          {m}
-        </button>
-      {/each}
-    </div>
+    {#key pickerYear}
+      <div class="month-grid">
+        {#each MONTHS as m, idx (m)}
+          {@const value = `${pickerYear}-${String(idx + 1).padStart(2, '0')}`}
+          <button type="button" class="month-cell" class:selected={value === currentMonth} style="--i: {idx}" onclick={() => pickMonth(idx, pickerYear)}>
+            {m}
+          </button>
+        {/each}
+      </div>
+    {/key}
   </div>
 </BottomSheet>
 
@@ -71,5 +73,14 @@
         color var(--dur-fast) var(--ease-out),
         transform var(--dur-fast) var(--ease-out);
     }
+    .month-cell {
+      animation: month-in var(--dur-med) var(--ease-out) calc(var(--i, 0) * 18ms) both;
+    }
+    @keyframes month-in {
+      from { opacity: 0; transform: translateY(4px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .year-arrow { transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out); }
+    .year-arrow:not(:disabled):active { transform: scale(var(--press-scale)); }
   }
 </style>

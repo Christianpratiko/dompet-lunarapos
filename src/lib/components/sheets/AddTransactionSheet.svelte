@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
+  import { fly } from 'svelte/transition';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
-  import { prefersReducedMotion } from '$lib/motion';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import { budget, recordTransaction } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { byGroup } from '$lib/budget';
@@ -147,7 +148,7 @@
       <p class="ai-prefill-note"><span class="ai-badge">Terisi AI</span> Periksa isian lalu simpan.</p>
     {/if}
 
-    <div>
+    <div in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
       <span class="field-label" id="tx-source-label">Sumber Dana</span>
       <div class="source-pills" role="radiogroup" aria-labelledby="tx-source-label">
         {#each sources as src (src.id)}
@@ -163,6 +164,8 @@
 
     <div class="list-card form-card">
       <div class="form-row category-row">
+      <div class="form-row amount-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 30, easing: easeAppleOut }}>
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 50, easing: easeAppleOut }}>
         <label for="tx-category">Pos Anggaran</label>
         <select id="tx-category" bind:value={addCategory}>
           {#if fixedExpenses.length > 0}
@@ -185,12 +188,12 @@
         </select>
       </div>
 
-      <div class="form-row">
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 70, easing: easeAppleOut }}>
         <label for="tx-note">Catatan</label>
         <input id="tx-note" type="text" placeholder="Keterangan (opsional)" bind:value={addNote} />
       </div>
 
-      <div class="form-row">
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 90, easing: easeAppleOut }}>
         <label for="tx-date">Tanggal</label>
         <input id="tx-date" type="date" bind:value={addDate} min={bounds.start} max={periodEnd} />
       </div>
