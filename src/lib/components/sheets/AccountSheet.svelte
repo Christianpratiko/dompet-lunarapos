@@ -4,7 +4,10 @@
   import { showToast } from '$lib/stores/toast.svelte';
   import { parseAmount } from '$lib/money';
   import { amountInput } from '$lib/amountInput';
+  import { fly } from 'svelte/transition';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import type { Account, AccountColor } from '$lib/types';
+  const reducedMotion = prefersReducedMotion();
 
   let { onClose, onCreated }: { onClose: () => void; onCreated: (a: Account) => void } = $props();
 
@@ -63,11 +66,11 @@
   </div>
   <form id="account-form" class="sheet-body form-stack" onsubmit={submit} aria-busy={saving}>
     <div class="list-card form-card">
-      <div class="form-row">
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 0, easing: easeAppleOut }}>
         <label for="account-name">Nama Rekening</label>
         <input id="account-name" type="text" required placeholder="BCA, Tunai, GoPay…" bind:value={name} />
       </div>
-      <div class="form-row">
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 30, easing: easeAppleOut }}>
         <label for="account-kind">Jenis</label>
         <select id="account-kind" bind:value={kind}>
           {#each kinds as k (k.value)}
@@ -75,11 +78,11 @@
           {/each}
         </select>
       </div>
-      <div class="form-row">
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 60, easing: easeAppleOut }}>
         <label for="account-allocation">Alokasi Bulan Ini (Rp)</label>
         <input id="account-allocation" class="amount-field" type="text" inputmode="numeric" placeholder="0" use:amountInput={{ value: allocation, oninput: (v) => (allocation = v) }} />
       </div>
-      <div class="form-row color-row">
+      <div class="form-row color-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 90, easing: easeAppleOut }}>
         <span class="color-row-label" id="account-color-label">Warna Kartu</span>
         <div class="color-picker" role="radiogroup" aria-labelledby="account-color-label">
           {#each colors as c (c.value)}

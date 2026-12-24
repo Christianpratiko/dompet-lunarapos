@@ -6,7 +6,10 @@
   import { showToast } from '$lib/stores/toast.svelte';
   import { todayISO } from '$lib/money';
   import { fileToImageDataUrl } from '$lib/image';
+  import { fly } from 'svelte/transition';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import type { AiChatResponse, PlanSuggestion, ReceiptSuggestion } from '$lib/types';
+  const reducedMotion = prefersReducedMotion();
 
   let {
     onClose,
@@ -156,7 +159,7 @@
     {:else}
       {#each assistant.messages as msg (msg.id)}
         {#if msg.role === 'user'}
-          <div class="chat-row user">
+          <div class="chat-row user" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
             <div class="chat-bubble user">
               {#if msg.image}
                 <img class="chat-image" src={msg.image} alt="Lampiran gambar" />
@@ -167,7 +170,7 @@
             </div>
           </div>
         {:else}
-          <div class="chat-row">
+          <div class="chat-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
             <div class="chat-bubble-wrap">
               <div
                 class="chat-bubble assistant"
@@ -187,7 +190,7 @@
         {/if}
       {/each}
       {#if assistant.busy}
-        <div class="chat-row">
+        <div class="chat-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
           <div class="chat-bubble assistant chat-typing">
             <span class="spinner" aria-hidden="true"></span>
             Menganalisa…

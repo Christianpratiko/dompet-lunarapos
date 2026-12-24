@@ -6,7 +6,10 @@
   import { showToast } from '$lib/stores/toast.svelte';
   import { formatNumber, parseAmount } from '$lib/money';
   import { amountInput } from '$lib/amountInput';
+  import { fly } from 'svelte/transition';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import type { Account, AccountColor } from '$lib/types';
+  const reducedMotion = prefersReducedMotion();
 
   let { account, onClose, onDeleted }: { account: Account; onClose: () => void; onDeleted: () => void } = $props();
 
@@ -82,11 +85,11 @@
   </div>
   <form id="account-edit-form" class="sheet-body form-stack" onsubmit={submit} aria-busy={saving}>
     <div class="list-card form-card">
-      <div class="form-row">
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 0, easing: easeAppleOut }}>
         <label for="account-edit-name">Nama Rekening</label>
         <input id="account-edit-name" type="text" required bind:value={name} />
       </div>
-      <div class="form-row">
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 30, easing: easeAppleOut }}>
         <label for="account-edit-kind">Jenis</label>
         <select id="account-edit-kind" bind:value={kind}>
           {#each kinds as k (k.value)}
@@ -94,7 +97,7 @@
           {/each}
         </select>
       </div>
-      <div class="form-row">
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 60, easing: easeAppleOut }}>
         <label for="account-edit-allocation">Alokasi Bulan Ini (Rp)</label>
         <input
           id="account-edit-allocation"
@@ -105,11 +108,11 @@
           use:amountInput={{ value: allocation, oninput: (v) => (allocation = v) }}
         />
       </div>
-      <div class="form-row static">
+      <div class="form-row static" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 90, easing: easeAppleOut }}>
         <span>Pemakaian Bulan Ini</span>
         <span class="row-amount">Rp {formatNumber(-account.balance)}</span>
       </div>
-      <div class="form-row color-row">
+      <div class="form-row color-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 120, easing: easeAppleOut }}>
         <span class="color-row-label" id="account-edit-color-label">Warna Kartu</span>
         <div class="color-picker" role="radiogroup" aria-labelledby="account-edit-color-label">
           {#each colors as c (c.value)}

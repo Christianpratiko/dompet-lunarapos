@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { fly } from 'svelte/transition';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import { addPlanItem } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { parseAmount } from '$lib/money';
@@ -7,6 +9,7 @@
   import type { CategoryGroup } from '$lib/types';
 
   let { type, onClose }: { type: CategoryGroup; onClose: () => void } = $props();
+  const reducedMotion = prefersReducedMotion();
 
   const title = $derived(
     type === 'income'
@@ -52,11 +55,11 @@
   </div>
   <form id="plan-item-form" class="sheet-body form-stack" onsubmit={submit} aria-busy={saving}>
     <div class="list-card form-card">
-      <div class="form-row">
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
         <label for="plan-name">Nama Pos</label>
         <input id="plan-name" type="text" required placeholder="Nama pos" bind:value={name} />
       </div>
-      <div class="form-row">
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 30, easing: easeAppleOut }}>
         <label for="plan-amount">Target (Rp)</label>
         <input id="plan-amount" class="amount-field" type="text" inputmode="numeric" required placeholder="0" use:amountInput={{ value: amount, oninput: (v) => (amount = v) }} />
       </div>

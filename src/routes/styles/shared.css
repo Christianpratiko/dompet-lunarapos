@@ -133,7 +133,7 @@
     padding: 2px 8px;
   }
   @media (prefers-reduced-motion: no-preference) {
-    :is(.empty-row, .empty-card, .plan-preview-empty) {
+    :is(.empty-row, .empty-card, .plan-preview-empty, .plan-empty-hint) {
       animation: empty-in var(--dur-med) var(--ease-out) both;
     }
     @keyframes empty-in {
