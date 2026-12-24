@@ -191,7 +191,9 @@ export function stateRouter(pool) {
       res.json({
         month,
         household,
-        defaultAccountId: defaultAccount[0]?.default_account_id ?? null,
+        // Fall back to the first active account (same rule as the client's
+        // defaultAccountOf) so a new household's Tunai starts out selected.
+        defaultAccountId: defaultAccount[0]?.default_account_id ?? accounts[0]?.id ?? null,
         accounts: accounts.map((a) => ({
           id: a.id,
           name: a.name,
