@@ -77,7 +77,10 @@
     }, 250);
   }
 
-  // Filter changes (not search) reload immediately.
+  // Filter changes (not search) reload immediately. Untrack the fetch: it
+  // reads network.pending (trackRequest) and the query fields, which would
+  // otherwise become effect dependencies and re-trigger endlessly when the
+  // request settles.
   $effect(() => {
     fromMonth;
     toMonth;
@@ -85,7 +88,9 @@
     categoryId;
     if (searchTimer) clearTimeout(searchTimer);
     searchTimer = null;
-    void runSearch();
+    untrack(() => {
+      void runSearch();
+    });
   });
 
   // Refresh after local mutations while a sheet is open (edits/undo).
@@ -94,8 +99,10 @@
     const ref = budget.state.transactions;
     if (ref === lastTxRef) return;
     lastTxRef = ref;
-    if (!initialized) return;
-    void fetchPage(true);
+    untrack(() => {
+      if (!initialized) return;
+      void fetchPage(true);
+    });
   });
 
   onDestroy(() => {

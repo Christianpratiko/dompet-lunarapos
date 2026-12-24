@@ -1,7 +1,8 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { fly } from 'svelte/transition';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
-  import { prefersReducedMotion } from '$lib/motion';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import { budget, removeTransaction, restoreTransaction, updateTransaction } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { byGroup } from '$lib/budget';
@@ -141,7 +142,10 @@
   </div>
   <form id="edit-tx-form" class="sheet-body form-stack" onsubmit={submit} aria-busy={saving}>
     <div class="list-card form-card">
-      <div class="form-row amount-row">
+      <div
+        class="form-row amount-row"
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 0, easing: easeAppleOut }}
+      >
         <label for="edit-tx-amount">Nominal</label>
         <div class="amount-input-wrap">
           <span class="rp-big" aria-hidden="true">Rp</span>
@@ -158,7 +162,10 @@
         </div>
       </div>
 
-      <div class="form-row">
+      <div
+        class="form-row"
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 25, easing: easeAppleOut }}
+      >
         <label for="edit-tx-account">Rekening</label>
         <select id="edit-tx-account" bind:value={accountId} disabled={saving || deleting}>
           {#if accountMissing}
@@ -170,7 +177,10 @@
         </select>
       </div>
 
-      <div class="form-row">
+      <div
+        class="form-row"
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 50, easing: easeAppleOut }}
+      >
         <label for="edit-tx-category">Pos Anggaran</label>
         <select id="edit-tx-category" bind:value={categoryId} disabled={saving || deleting}>
           {#if categoryMissing}
@@ -194,12 +204,18 @@
         </select>
       </div>
 
-      <div class="form-row">
+      <div
+        class="form-row"
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 75, easing: easeAppleOut }}
+      >
         <label for="edit-tx-date">Tanggal</label>
         <input id="edit-tx-date" type="date" bind:value={occurredOn} min={bounds.start} max={periodEnd} disabled={saving || deleting} />
       </div>
 
-      <div class="form-row">
+      <div
+        class="form-row"
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 100, easing: easeAppleOut }}
+      >
         <label for="edit-tx-note">Catatan</label>
         <input id="edit-tx-note" type="text" placeholder="Keterangan (opsional)" bind:value={note} disabled={saving || deleting} />
       </div>

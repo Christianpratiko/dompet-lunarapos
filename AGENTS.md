@@ -5,6 +5,27 @@ Panduan agen coding di repo ini. Bahasa UI: Indonesia. Kode dan komentar: Inggri
 > **Baca `DESIGN.md` sebelum mengubah tampilan apa pun.** Itu sumber kebenaran
 > untuk warna, tipografi, spacing, radius, elevasi, dan komponen.
 
+## Cara kerja agen
+
+- **Pertanyaan ≠ perintah kerja.** Kalau user bertanya ("kenapa…", "apa itu…"),
+  jawab dari 2–3 file/query yang relevan lalu berhenti; jangan masuk mode
+  investigasi, jangan ubah kode, jangan jalankan check/build.
+- **Query struktural lewat codebase-memory MCP** (proyek `data-home-budget-pwa`),
+  bukan `grep`/`read` berantai:
+  - "di mana X" → `search_graph --query X` / `--name-pattern '^X$'`
+  - "siapa memanggil X / X manggil apa" → `trace_path X --direction inbound|outbound`
+  - "isi file ini" → `get_file_outline`; perubahan → `detect_changes`
+  - `read`/`grep` tetap untuk isi implementasi, konfigurasi, `.env`, dan teks.
+- **Jangan menebak.** Verifikasi simbol/route yang disebut sebelum mengklaim;
+  berhenti saat jawaban sudah cukup.
+- **Perubahan kode:** kumpulkan edit, verifikasi sekali setelah edit terakhir,
+  bukan di tengah. Setelah perubahan: `npm run check`, `npm run build`,
+  `docker compose up -d --build`. Tidak ada test suite; jangan buka browser.
+  Edge case yang disebut user wajib dijalankan eksplisit.
+- **Commit** langsung di-push ke `origin` (`.githooks/post-commit`; aktifkan
+  sekali dengan `git config core.hooksPath .githooks`). Jangan biarkan commit
+  tertahan lokal.
+
 ## What this is
 
 `Dompet Keluarga` — budget PWA keluarga: amplop bulanan (income / fixed /
@@ -27,15 +48,6 @@ Run dari root repo.
 | `npm run dev` | Vite dev server |
 | `npm run preview` | serve build produksi |
 | `docker compose up -d --build` | stack app di :3000 pakai DB di `.env` |
-
-Setelah setiap perubahan: `npm run check`, `npm run build`, dan rebuild stack
-(`docker compose up -d --build`) agar staging sama dengan kode. Tidak ada test
-suite; user yang mengetes UI manual. Jangan buka browser untuk verifikasi UI —
-fokus coding dan static check.
-
-Setiap commit langsung di-push ke `origin` (`.githooks/post-commit`; aktifkan
-sekali dengan `git config core.hooksPath .githooks`). Jangan biarkan commit
-tertahan lokal.
 
 ## Layout
 
@@ -87,46 +99,23 @@ tertahan lokal.
 - HTML semantik + a11y: label input, `aria-current` nav aktif,
   `role="progressbar"` + value di bar budget. Angka sejajar pakai `.money`.
 
-## Gotchas
+## Household & auth
 
-- `seed.mjs` hanya memastikan akun default `Tunai`; household baru mulai kosong.
-- Isolasi data: semua route data pakai `requireHousehold(pool)` dan filter/tulis
-  dengan `req.household.id`. Jangan query `accounts`, `categories`,
-  `transactions`, `budget_months` tanpa scope household. Child rows
-  (`budget_lines`, `account_budgets`) di-scope via parent dan divalidasi saat write.
 - Single-family: unique index `household_members.user_id` — user hanya owner
-  atau member dari tepat satu household. Login baru tanpa household:
-  `GET /api/state` → `{ household: null }`, UI onboarding, write → 409
-  `no_household`. `POST /api/households` membuat household + akun `Tunai`
-  (409 `already_in_household` jika sudah punya). `GET /api/households` mengembalikan
-  household tunggal (atau list kosong); `PATCH /api/households/:id` rename;
-  tidak ada switching household. Invite one-time 7 hari; `GET /api/invites/:token`
-  publik; `POST /api/invites/:token/accept` hanya jika belum punya household
-  (409 `already_in_household`, invite tidak hangus). Owner hapus member via
-  `DELETE /api/households/:id/members/:userId`; member keluar via
-  `POST /api/households/:id/leave`. Owner keluar → member paling awal dipromosikan;
-  owner tunggal tidak bisa keluar (409). Owner bisa hapus permanen household +
-  semua data via `DELETE /api/households/:id` (cascade; semua member kembali ke
-  onboarding).
-- `server/schema.sql` memigrasikan DB lama (baris unscoped → legacy household,
-  membership ganda didedupe, orphan household kosong dihapus). Jangan hapus jalur
-  migrasi ini selama deployment lama masih ada.
-- Plan lines & account envelopes per bulan: `budget_lines` (per kategori,
-  `planned`) dan `account_budgets` (per akun, `allocation`) join lewat
-  `budget_months`. `GET /api/state?month=YYYY-MM` mengembalikan data per bulan.
-- Tabel/kolom retired (`kantongs`, `kantong_logs`, `kantong_budgets`,
-  `item_templates`, `budget_lines.rollover`, `transactions.item_template_id`,
-  `transactions.qty`, `transactions.unit_price`, `budget_months.status`,
-  `v_month_spend`, `transactions.kind`, `transactions.counter_account_id`,
-  `transactions.created_by`, `households.currency`, `households.created_by`,
-  `accounts.opening_balance`) di-drop di blok cleanup akhir `schema.sql`; jangan
-  ditulis/dibaca lagi.
-- `POST /api/ai/chat` is the only AI endpoint (unified transaction/plan/summary/chat). In-memory per-minute rate limit per user (`AI_RATE_LIMIT_MAX` default 10 per `AI_RATE_LIMIT_WINDOW_MS` default 60000 ms); excess returns 429 `rate_limited` with `Retry-After`. PII (email, phone, 10+ digit numbers) is redacted from text/OCR text before AI calls (image pixels still go to OCR). Moderation intent `blocked` is returned as `chat` with a polite refusal. OCR: `OCR_URL` (default `http://ocr:8000`). AI provider OpenAI-compatible via `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL`.
-- App client-rendered penuh (`ssr = false`, `prerender = true`); express
-  menyajikan `public/index.html` sebagai fallback SPA.
-- `DATABASE_URL` opsional di compose (default `postgres://dompet:dompet@db:5432/dompet?sslmode=disable`;
-  `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB` ganti kredensial lokal);
-  `PORT` default 3000. `docker compose` bind port 3000 dan 5432 (loopback).
+  atau member dari tepat satu household. Tidak ada switching household.
+- Login baru tanpa household: `GET /api/state` → `{ household: null }`, UI
+  onboarding, write → 409 `no_household`.
+- `POST /api/households` membuat household + akun `Tunai` (409
+  `already_in_household` jika sudah punya). `GET /api/households` mengembalikan
+  household tunggal (atau list kosong); `PATCH /api/households/:id` rename.
+- Invite one-time 7 hari; `GET /api/invites/:token` publik; `POST
+  /api/invites/:token/accept` hanya jika belum punya household (409
+  `already_in_household`, invite tidak hangus).
+- Owner hapus member via `DELETE /api/households/:id/members/:userId`; member
+  keluar via `POST /api/households/:id/leave`. Owner keluar → member paling awal
+  dipromosikan; owner tunggal tidak bisa keluar (409). Owner bisa hapus permanen
+  household + semua data via `DELETE /api/households/:id` (cascade; semua member
+  kembali ke onboarding).
 - Login Google-only, OAuth authorization-code + PKCE:
   `/api/auth/google/start` → Google → `/auth/google/callback`. Set
   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` di `.env` (lihat `.env.example`);
@@ -135,10 +124,40 @@ tertahan lokal.
   `https://dompet-staging.lunara-pos.web.id/auth/google/callback`). Tanpa
   kredensial Google, login fallback ke dummy; dengan satu kredensial saja muncul
   hint konfigurasi. Set `COOKIE_SECURE=1` di belakang HTTPS (otomatis jika
-  `x-forwarded-proto: https`).
-- `docker compose` membaca `.env` repo; origin staging harus ada di authorized
+  `x-forwarded-proto: https`). Origin staging juga harus ada di authorized
   JavaScript origins OAuth client jika memakai Google API sisi browser.
 - Semua `/api/*` data route wajib session cookie + membership (`requireUser` /
   `requireHousehold`); hanya `/api/health`, `/api/auth/*`,
   `/auth/google/callback`, dan `GET /api/invites/:token` yang terbuka.
-- `docker-compose.yml` bind port 3000 dan 5432 (127.0.0.1) host, dengan Postgres 18 bawaan (`db`, volume `pgdata`).
+
+## Data & schema
+
+- Isolasi data: semua route data pakai `requireHousehold(pool)` dan filter/tulis
+  dengan `req.household.id`. Jangan query `accounts`, `categories`,
+  `transactions`, `budget_months` tanpa scope household. Child rows
+  (`budget_lines`, `account_budgets`) di-scope via parent dan divalidasi saat write.
+- `seed.mjs` hanya memastikan akun default `Tunai`; household baru mulai kosong.
+- Plan lines & account envelopes per bulan: `budget_lines` (per kategori,
+  `planned`) dan `account_budgets` (per akun, `allocation`) join lewat
+  `budget_months`. `GET /api/state?month=YYYY-MM` mengembalikan data per bulan.
+- `server/schema.sql` memigrasikan DB lama (baris unscoped → legacy household,
+  membership ganda didedupe, orphan household kosong dihapus). Jangan hapus jalur
+  migrasi ini selama deployment lama masih ada.
+- Tabel/kolom retired (`kantongs`, `kantong_logs`, `kantong_budgets`,
+  `item_templates`, `budget_lines.rollover`, `transactions.item_template_id`,
+  `transactions.qty`, `transactions.unit_price`, `budget_months.status`,
+  `v_month_spend`, `transactions.kind`, `transactions.counter_account_id`,
+  `transactions.created_by`, `households.currency`, `households.created_by`,
+  `accounts.opening_balance`) di-drop di blok cleanup akhir `schema.sql`; jangan
+  ditulis/dibaca lagi.
+
+## AI & OCR
+
+- `POST /api/ai/chat` is the only AI endpoint (unified
+  transaction/plan/summary/chat). In-memory per-minute rate limit per user
+  (`AI_RATE_LIMIT_MAX` default 10 per `AI_RATE_LIMIT_WINDOW_MS` default 60000
+  ms); excess returns 429 `rate_limited` with `Retry-After`. PII (email, phone,
+  10+ digit numbers) is redacted from text/OCR text before AI calls (image
+  pixels still go to OCR). Moderation intent `blocked` is returned as `chat`
+  with a polite refusal. OCR: `OCR_URL` (default `http://ocr:8000`). AI provider
+  OpenAI-compatible via `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL`.

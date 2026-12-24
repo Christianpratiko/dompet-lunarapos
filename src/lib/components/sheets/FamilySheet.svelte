@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { fly } from 'svelte/transition';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import { api } from '$lib/api';
   import { deleteHousehold, leaveHousehold, renameHousehold, setHouseholdCycleStartDay } from '$lib/stores/budget.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
@@ -9,6 +11,7 @@
 
   let { onClose, onActiveChanged }: { onClose: () => void; onActiveChanged: () => void } = $props();
 
+  const reducedMotion = prefersReducedMotion();
   let loading = $state(true);
   let error = $state<string | null>(null);
   let active = $state<HouseholdWithMembers | null>(null);
@@ -233,8 +236,11 @@
           </button>
         </div>
         <div class="list-card">
-          {#each active.members as m (m.id)}
-            <div class="row member-row">
+          {#each active.members as m, i (m.id)}
+            <div
+              class="row member-row"
+              in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : Math.min(i, 4) * 30, easing: easeAppleOut }}
+            >
               {#if m.picture}
                 <img class="avatar member-avatar" src={m.picture} alt="" width="30" height="30" />
               {:else}
@@ -263,7 +269,11 @@
         </div>
 
         {#if inviteOpen}
-          <div id="family-invite-panel" class="invite-panel">
+          <div
+            id="family-invite-panel"
+            class="invite-panel"
+            in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}
+          >
             {#if inviteUrl}
               <p class="invite-copy">Berlaku 7 hari dan hanya bisa dipakai sekali.</p>
               <div class="invite-link-row">

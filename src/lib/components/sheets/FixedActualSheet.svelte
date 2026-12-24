@@ -1,7 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { fly } from 'svelte/transition';
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import { budget, removeTransaction, restoreTransaction, setFixedActual } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { categoryActual, categoryProgress } from '$lib/budget';
@@ -19,6 +21,7 @@
   let accountId = $state(untrack(() => defaultAccountOf(budget.state.accounts, budget.state.defaultAccountId)?.id ?? ''));
   let saving = $state(false);
   let error = $state('');
+  const reducedMotion = prefersReducedMotion();
 
   const progress = $derived(categoryProgress(budget.state, category));
   const payments = $derived(progress.transactions);
@@ -62,7 +65,6 @@
   }
 
   function addPayment() {
-    onClose();
     onAddPayment(category.id);
   }
 </script>
@@ -78,15 +80,24 @@
   </div>
   <form id="fixed-form" class="sheet-body form-stack" onsubmit={submit} aria-busy={saving}>
     <div class="list-card form-card">
-      <div class="form-row static">
+      <div
+        class="form-row static"
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 0, easing: easeAppleOut }}
+      >
         <span>Target Rencana</span>
         <span class="row-amount">Rp <AnimatedNumber value={category.planned} /></span>
       </div>
-      <div class="form-row">
+      <div
+        class="form-row"
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 30, easing: easeAppleOut }}
+      >
         <label for="fixed-input">Total Terbayar (Rp)</label>
         <input id="fixed-input" class="amount-field bold" type="text" inputmode="numeric" required placeholder="0" use:amountInput={{ value: fixedInput, oninput: (v) => (fixedInput = v) }} />
       </div>
-      <div class="form-row">
+      <div
+        class="form-row"
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 60, easing: easeAppleOut }}
+      >
         <label for="fixed-account">Dari Rekening</label>
         <select id="fixed-account" bind:value={accountId}>
           {#each budget.state.accounts as a (a.id)}
@@ -107,8 +118,11 @@
         <span class="muted-small">{payments.length} transaksi</span>
       </div>
       <div class="list-card">
-        {#each payments as tx (tx.id)}
-          <div class="row">
+        {#each payments as tx, i (tx.id)}
+          <div
+            class="row"
+            in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : Math.min(i * 30, 120), easing: easeAppleOut }}
+          >
             <div class="row-main">
               <span class="row-title">{tx.note ?? category.name}</span>
               <span class="row-sub">
@@ -130,6 +144,5 @@
     {#if error}
       <p class="form-error" role="alert">{error}</p>
     {/if}
-    <button type="submit" class="primary-btn wide" disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan Perubahan'}</button>
   </form>
 </BottomSheet>
