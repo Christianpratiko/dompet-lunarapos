@@ -60,7 +60,6 @@
   </div>
   <div class="sheet-body form-stack" aria-busy={applying}>
     <div class="plan-preview">
-      <span class="ai-badge">Terisi AI</span>
       {#if note}
         <p class="plan-preview-note">{note}</p>
       {/if}

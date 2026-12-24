@@ -184,7 +184,7 @@
   </div>
   <form id="tx-form" class="sheet-body form-stack" onsubmit={submitAdd} aria-busy={saving}>
     {#if suggestion}
-      <p class="ai-prefill-note"><span class="ai-badge">Terisi AI</span> Periksa isian lalu simpan.</p>
+      <p class="ai-prefill-note">Periksa isian sebelum menyimpan.</p>
     {:else if recentEntries.length > 0}
       <div class="recent-block" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
         <span class="field-label" id="tx-recent-label">Catat lagi</span>
