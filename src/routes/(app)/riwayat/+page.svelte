@@ -1,7 +1,9 @@
 <script lang="ts">
   import { getContext, onDestroy, untrack } from 'svelte';
+  import { fade, fly } from 'svelte/transition';
   import { api } from '$lib/api';
   import { budget } from '$lib/stores/budget.svelte';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import { formatNumber, shortDate } from '$lib/money';
   import type { HistoryTransaction } from '$lib/types';
   import type { Shell } from '$lib/shell';
@@ -23,6 +25,9 @@
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   const PAGE = 50;
+  const reducedMotion = prefersReducedMotion();
+  const rowMotion = { duration: reducedMotion ? 0 : 180, easing: easeAppleOut };
+  const rowOutMotion = { duration: reducedMotion ? 0 : 150, easing: easeAppleOut };
   const accounts = $derived(budget.state.accounts);
   const categories = $derived(budget.state.categories);
 
@@ -151,8 +156,12 @@
       <span class="tnum muted-small">{total} transaksi</span>
     </div>
     <div class="list-card">
-      {#each rows as row (row.id)}
-        <div class="row">
+      {#each rows as row, i (row.id)}
+        <div
+          class="row"
+          in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: reducedMotion ? 0 : Math.min(i, 4) * 30 }}
+          out:fade={rowOutMotion}
+        >
           <button
             type="button"
             class="row-main as-button"

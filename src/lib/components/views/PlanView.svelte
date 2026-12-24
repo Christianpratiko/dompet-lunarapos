@@ -175,15 +175,16 @@
             onblur={(e) => commitRename(cat, e.currentTarget)}
             disabled={busyCatId !== null}
           />
-        {:else}
-          <button
-            type="button"
-            class="inline-name as-text"
-            aria-label="Ubah nama {cat.name}"
-            onclick={() => startEdit(cat.id, 'name')}
-            disabled={busyCatId !== null}
-          >{cat.name}</button>
-        {/if}
+          {:else}
+            <button
+              type="button"
+              class="inline-name as-text"
+              aria-label="Ubah nama {cat.name}"
+              onclick={() => startEdit(cat.id, 'name')}
+              disabled={busyCatId !== null}
+              in:fly={{ y: 2, opacity: 0, duration: reducedMotion ? 0 : 150, easing: easeAppleOut }}
+            >{cat.name}</button>
+          {/if}
         <div class="amount-edit">
           <span class="rp-mini">Rp</span>
           {#if editingAmount}
@@ -210,6 +211,7 @@
               aria-label="Ubah rencana {cat.name}"
               onclick={() => startEdit(cat.id, 'amount')}
               disabled={busyCatId !== null}
+              in:fly={{ y: 2, opacity: 0, duration: reducedMotion ? 0 : 150, easing: easeAppleOut }}
             >{formatNumber(cat.planned)}</button>
           {/if}
           <button type="button" class="x-btn" aria-label="Hapus {cat.name}" onclick={() => removePlanItem(group, cat)} disabled={busyCatId !== null}>✕</button>

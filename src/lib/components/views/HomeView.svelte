@@ -120,13 +120,13 @@
   </div>
 
   {#if pacing && pacing.perDay >= 0}
-    <div class="pace-strip">
+    <div class="pace-strip" in:fly={{ y: 6, opacity: 0, ...sectionMotion }}>
       <div class="pace-copy">
         <span class="pace-label">Sisa aman per hari</span>
         <span class="pace-meta tnum">{pacing.daysLeft} hari lagi · sisa {formatNumber(pacing.remaining)}</span>
       </div>
       <div class="pace-right">
-        <span class="pace-value tnum">Rp {formatNumber(pacing.perDay)}</span>
+        <span class="pace-value tnum">Rp <AnimatedNumber animateOnMount value={pacing.perDay} /></span>
       </div>
     </div>
   {/if}
