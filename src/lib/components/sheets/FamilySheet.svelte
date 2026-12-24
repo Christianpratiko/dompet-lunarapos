@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
   import { api } from '$lib/api';
-  import { deleteHousehold, leaveHousehold, renameHousehold } from '$lib/stores/budget.svelte';
+  import { deleteHousehold, leaveHousehold, renameHousehold, setHouseholdCycleStartDay } from '$lib/stores/budget.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import type { HouseholdMember, HouseholdWithMembers } from '$lib/types';
@@ -14,11 +14,15 @@
   let active = $state<HouseholdWithMembers | null>(null);
   let nameDraft = $state('');
   let savingName = $state(false);
+  let cycleDraft = $state<number | null>(1);
+  let savingCycle = $state(false);
   let inviting = $state(false);
   let inviteUrl = $state('');
   let inviteOpen = $state(false);
 
   const isOwner = $derived(active?.role === 'owner');
+  const cycleValid = $derived(cycleDraft !== null && Number.isInteger(cycleDraft) && cycleDraft >= 1 && cycleDraft <= 31);
+  const cycleChanged = $derived(cycleValid && cycleDraft !== (active?.cycleStartDay ?? 1));
   const canLeave = $derived(!!active && (!isOwner || active.members.length > 1));
 
   async function loadFamily() {
@@ -29,6 +33,7 @@
       const current = data.households.find((h) => h.id === data.activeId) ?? data.households[0] ?? null;
       active = current;
       nameDraft = current?.name ?? '';
+      cycleDraft = current?.cycleStartDay ?? 1;
     } catch (e) {
       error = e instanceof Error ? e.message : 'Gagal memuat data keluarga';
     } finally {
@@ -53,6 +58,23 @@
       error = e instanceof Error ? e.message : 'Gagal menyimpan nama keluarga';
     } finally {
       savingName = false;
+    }
+  }
+
+  async function saveCycle() {
+    const current = active;
+    if (!current || !cycleValid || cycleDraft === null || !cycleChanged || savingCycle) return;
+    const day = cycleDraft;
+    savingCycle = true;
+    error = null;
+    try {
+      await setHouseholdCycleStartDay(current.id, day);
+      active = { ...current, cycleStartDay: day };
+      showToast('Periode diperbarui');
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Gagal menyimpan periode';
+    } finally {
+      savingCycle = false;
     }
   }
 
@@ -167,6 +189,30 @@
             {savingName ? 'Menyimpan…' : 'Simpan'}
           </button>
         </div>
+      </form>
+
+      <form class="card family-card" onsubmit={(e) => { e.preventDefault(); void saveCycle(); }}>
+        <label class="family-label" for="family-cycle-day">Tanggal mulai periode</label>
+        <div class="family-name-edit">
+          <input
+            id="family-cycle-day"
+            class="cycle-input"
+            type="number"
+            inputmode="numeric"
+            min="1"
+            max="31"
+            step="1"
+            bind:value={cycleDraft}
+          />
+          <button
+            type="submit"
+            class="inline-save"
+            disabled={savingCycle || !cycleChanged}
+          >
+            {savingCycle ? 'Menyimpan…' : 'Simpan'}
+          </button>
+        </div>
+        <p class="family-hint">Pakai tanggal gajian, misal 27 berarti periode 27–26. Tanggal 1 = bulan kalender.</p>
       </form>
 
       <section class="section">
@@ -294,6 +340,8 @@
     white-space: nowrap;
   }
   .inline-save:disabled { opacity: 0.4; cursor: default; }
+  .family-name-edit .cycle-input { flex: none; inline-size: 84px; }
+  .family-hint { margin: 0; font-size: 0.6875rem; line-height: 1.45; color: var(--meta); }
 
   .members-head { align-items: center; }
   .members-heading { display: flex; align-items: baseline; gap: 6px; min-width: 0; }

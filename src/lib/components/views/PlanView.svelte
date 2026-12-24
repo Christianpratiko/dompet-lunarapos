@@ -7,7 +7,7 @@
   import { auth } from '$lib/stores/auth.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
-  import { formatNumber, parseAmount, shiftMonth, monthLabel } from '$lib/money';
+  import { formatNumber, parseAmount, shiftMonth, periodLabel } from '$lib/money';
   import { api } from '$lib/api';
   import { amountInput } from '$lib/amountInput';
   import type { PlanSummary } from '$lib/budget';
@@ -77,7 +77,7 @@
     copyingPrev = true;
     try {
       await copyPlanToMonth(data.month, { from: target, keepAmounts: true });
-      showToast(`Rencana ${monthLabel(target)} disalin`);
+      showToast(`Rencana ${periodLabel(target, data.household?.cycleStartDay ?? 1)} disalin`);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal menyalin rencana.', 'error');
     } finally {

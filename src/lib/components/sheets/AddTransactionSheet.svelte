@@ -5,7 +5,7 @@
   import { budget, recordTransaction } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { byGroup } from '$lib/budget';
-  import { formatNumber, parseAmount, todayISO, currentMonth } from '$lib/money';
+  import { formatNumber, parseAmount, todayISO, periodBounds, periodOf } from '$lib/money';
   import { amountInput } from '$lib/amountInput';
   import { defaultAccountOf, type ReceiptSuggestion } from '$lib/types';
 
@@ -36,10 +36,21 @@
     return '';
   }
 
-  /** The sheet belongs to the loaded month: never book a entry into another one by default. */
+  const cycleDay = $derived(budget.state.household?.cycleStartDay ?? 1);
+  const bounds = $derived(periodBounds(budget.state.month, cycleDay));
+
+  /** Day before the exclusive period end, as YYYY-MM-DD. */
+  function periodLastDay(endExclusive: string): string {
+    const [y, m, d] = endExclusive.split('-').map(Number);
+    const prev = new Date(y, m - 1, d - 1);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}-${pad(prev.getDate())}`;
+  }
+
+  /** The sheet belongs to the loaded period: never book an entry into another one by default. */
   function defaultDate(): string {
     const month = budget.state.month;
-    return month === currentMonth() ? todayISO() : `${month}-01`;
+    return periodOf(todayISO(), cycleDay) === month ? todayISO() : bounds.start;
   }
 
   let addAmount = $state(
@@ -60,7 +71,7 @@
   let addDate = $state(
     untrack(() => {
       const d = suggestion?.date ?? '';
-      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d.slice(0, 7) === budget.state.month) return d;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && periodOf(d, cycleDay) === budget.state.month) return d;
       return defaultDate();
     })
   );
@@ -76,10 +87,7 @@
     if (closeTimer) clearTimeout(closeTimer);
   });
 
-  const monthEnd = $derived.by(() => {
-    const [y, m] = budget.state.month.split('-').map(Number);
-    return `${budget.state.month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
-  });
+  const periodEnd = $derived(periodLastDay(bounds.end));
 
   async function submitAdd(e: SubmitEvent) {
     e.preventDefault();
@@ -92,8 +100,8 @@
     const parts = addCategory.split(':');
     const note = addNote.trim();
     const occurredOn = addDate || defaultDate();
-    if (occurredOn.slice(0, 7) !== budget.state.month) {
-      addError = `Tanggal harus di bulan ${budget.state.month}.`;
+    if (periodOf(occurredOn, cycleDay) !== budget.state.month) {
+      addError = 'Tanggal harus di periode ini.';
       return;
     }
     if (!addSource) {
@@ -184,7 +192,7 @@
 
       <div class="form-row">
         <label for="tx-date">Tanggal</label>
-        <input id="tx-date" type="date" bind:value={addDate} min={`${budget.state.month}-01`} max={monthEnd} />
+        <input id="tx-date" type="date" bind:value={addDate} min={bounds.start} max={periodEnd} />
       </div>
 
       <div class="form-row amount-row">

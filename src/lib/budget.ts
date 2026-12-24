@@ -1,4 +1,5 @@
 import type { Account, BudgetState, Category, Transaction } from './types';
+import { periodBounds } from './money';
 
 export interface PlanSummary {
   income: number;
@@ -146,22 +147,19 @@ export interface DailyPacing {
   perDay: number;
 }
 
-/** Days in a YYYY-MM month. */
-function daysInMonth(month: string): number {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(y, m, 0).getDate();
-}
-
 /**
  * Variable-budget pacing for today: what is left after variable spending and
  * the daily allowance across the remaining days (today included).
- * Null when today is outside the loaded month.
+ * Null when today is outside the loaded period.
  */
 export function dailyPacing(state: BudgetState, todayIso: string): DailyPacing | null {
-  if (todayIso.slice(0, 7) !== state.month) return null;
+  const cycle = state.household?.cycleStartDay ?? 1;
+  const { start, end } = periodBounds(state.month, cycle);
+  if (todayIso < start || todayIso >= end) return null;
   const summary = summarizePlan(state);
   const remaining = summary.variablePlanned - summary.variableActual;
-  const day = Number(todayIso.slice(8, 10));
-  const daysLeft = Math.max(1, daysInMonth(state.month) - day + 1);
+  const [ey, em, ed] = end.split('-').map(Number);
+  const [ty, tm, td] = todayIso.split('-').map(Number);
+  const daysLeft = Math.max(1, (Date.UTC(ey, em - 1, ed) - Date.UTC(ty, tm - 1, td)) / 86_400_000);
   return { remaining, daysLeft, perDay: Math.floor(remaining / daysLeft) };
 }

@@ -44,6 +44,44 @@ export function monthLabel(month: string): string {
   return new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
 }
 
+function isoDate(y: number, m: number, day: number): string {
+  const last = new Date(y, m, 0).getDate();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${y}-${pad(m)}-${pad(Math.min(day, last))}`;
+}
+
+/** Inclusive start and exclusive end of a budget period. */
+export function periodBounds(month: string, cycleStartDay = 1): { start: string; end: string } {
+  const [y, m] = month.split('-').map(Number);
+  const day = Number.isInteger(cycleStartDay) ? Math.min(31, Math.max(1, cycleStartDay)) : 1;
+  const next = new Date(y, m, 1);
+  const nextY = next.getFullYear();
+  const nextM = next.getMonth() + 1;
+  return { start: isoDate(y, m, day), end: isoDate(nextY, nextM, day) };
+}
+
+/** YYYY-MM period key containing the given date. */
+export function periodOf(iso: string, cycleStartDay = 1): string {
+  const calendarMonth = iso.slice(0, 7);
+  const { start } = periodBounds(calendarMonth, cycleStartDay);
+  return iso >= start ? calendarMonth : shiftMonth(calendarMonth, -1);
+}
+
+/** Human-readable label for a budget period. */
+export function periodLabel(month: string, cycleStartDay = 1): string {
+  const { start, end } = periodBounds(month, cycleStartDay);
+  if (start.endsWith('-01')) return monthLabel(month);
+  const d = new Date(`${end}T00:00:00`);
+  d.setDate(d.getDate() - 1);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const lastDay = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return `${shortDate(start)} – ${shortDate(lastDay)}`;
+}
+
+/** Budget period key for the given day. */
+export function currentPeriod(d = new Date(), cycleStartDay = 1): string {
+  return periodOf(todayISO(d), cycleStartDay);
+}
 export function shortDate(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });

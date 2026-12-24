@@ -7,7 +7,7 @@
   import { showToast } from '$lib/stores/toast.svelte';
   import { categoryActual, budgetStatus, categoryProgress, dailyPacing } from '$lib/budget';
   import type { PlanSummary } from '$lib/budget';
-  import { formatNumber, todayISO, currentMonth } from '$lib/money';
+  import { formatNumber, todayISO, currentPeriod } from '$lib/money';
   import type { BudgetState, Category } from '$lib/types';
 
   let {
@@ -43,8 +43,9 @@
   const usageStatus = $derived(budgetStatus(summary.totalPlanned, summary.totalActual));
   const pacing = $derived(dailyPacing(data, todayISO()));
 
+  const cycleDay = $derived(data.household?.cycleStartDay ?? 1);
   const allocationBadge = $derived.by(() => {
-    if (data.month <= currentMonth()) return null;
+    if (data.month <= currentPeriod(new Date(), cycleDay)) return null;
     const s = summary;
     if (s.unallocated < 0) return { text: `Melebihi pemasukan ${formatNumber(Math.abs(s.unallocated))}`, tone: 'red' };
     if (s.unallocated > 0) return { text: `Belum dialokasikan ${formatNumber(s.unallocated)}`, tone: 'blue' };

@@ -1,5 +1,6 @@
 import type { BudgetState, Transaction } from '../types';
 import { api, NetworkError } from '../api';
+import { periodOf } from '../money';
 
 export type OutboxOp =
   | { id: string; type: 'create'; tx: Transaction }
@@ -115,17 +116,19 @@ function addBalance(accounts: BudgetState['accounts'], accountId: string | undef
 export function applyPendingToState(state: BudgetState): BudgetState {
   if (outbox.ops.length === 0) return state;
   const month = state.month;
+  const cycle = state.household?.cycleStartDay ?? 1;
+  const inPeriod = (iso: string) => periodOf(iso, cycle) === month;
   let transactions = [...state.transactions];
   let accounts = [...state.accounts];
 
   for (const op of outbox.ops) {
     if (op.type === 'delete') {
-      if (op.prev.occurredOn.slice(0, 7) !== month) continue;
+      if (!inPeriod(op.prev.occurredOn)) continue;
       transactions = transactions.filter((t) => t.id !== op.txId);
       accounts = addBalance(accounts, op.prev.accountId, op.prev.amount);
     } else if (op.type === 'update') {
-      const prevIn = op.prev.occurredOn.slice(0, 7) === month;
-      const nextIn = op.next.occurredOn.slice(0, 7) === month;
+      const prevIn = inPeriod(op.prev.occurredOn);
+      const nextIn = inPeriod(op.next.occurredOn);
       if (prevIn) accounts = addBalance(accounts, op.prev.accountId, op.prev.amount);
       if (nextIn) accounts = addBalance(accounts, op.next.accountId, -op.next.amount);
       if (!prevIn && !nextIn) continue;
@@ -138,7 +141,7 @@ export function applyPendingToState(state: BudgetState): BudgetState {
         transactions = transactions.filter((t) => t.id !== op.txId);
       }
     } else {
-      if (op.tx.occurredOn.slice(0, 7) !== month) continue;
+      if (!inPeriod(op.tx.occurredOn)) continue;
       if (transactions.some((t) => t.id === op.tx.id)) continue;
       transactions = [{ ...op.tx, pending: true }, ...transactions];
       accounts = addBalance(accounts, op.tx.accountId, -op.tx.amount);

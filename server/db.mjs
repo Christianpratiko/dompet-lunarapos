@@ -79,6 +79,26 @@ export const normalizeMonth = (v) => (validMonth(v) ? String(v) : todayJakarta()
 
 export const monthStart = (m) => `${m}-01`;
 
+const clampCycleDay = (day) => {
+  const n = Number(day);
+  return Number.isInteger(n) ? Math.min(31, Math.max(1, n)) : 1;
+};
+
+const clampedDate = (year, month, day) => {
+  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${year}-${pad(month)}-${pad(Math.min(day, last))}`;
+};
+
+/** Inclusive start and exclusive end dates of a budget period keyed by YYYY-MM. */
+export const periodRange = (month, cycleStartDay = 1) => {
+  const [year, mon] = String(month).split('-').map(Number);
+  const day = clampCycleDay(cycleStartDay);
+  const nextYear = mon === 12 ? year + 1 : year;
+  const nextMon = mon === 12 ? 1 : mon + 1;
+  return { start: clampedDate(year, mon, day), end: clampedDate(nextYear, nextMon, day) };
+};
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Guards route params before they reach Postgres (an invalid uuid is a 22P02 error, not a 404). */

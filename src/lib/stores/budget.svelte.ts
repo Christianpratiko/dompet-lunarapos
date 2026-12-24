@@ -7,7 +7,7 @@ import type {
   Transaction,
   TxPatch
 } from '../types';
-import { currentMonth, todayISO, uid } from '../money';
+import { currentMonth, periodOf, todayISO, uid } from '../money';
 import { api, NetworkError } from '../api';
 import { applyPendingToState, enqueueOp, flushOutbox, outbox, removeOps } from './outbox.svelte';
 
@@ -45,7 +45,7 @@ export async function load(month = budget.state.month): Promise<boolean> {
     if (seq !== loadSeq) return false;
     budget.state = applyPendingToState({
       month: data.month,
-      household: data.household ?? null,
+      household: data.household ? { ...data.household, cycleStartDay: data.household.cycleStartDay ?? 1 } : null,
       defaultAccountId: data.defaultAccountId ?? null,
       accounts: data.accounts,
       categories: data.categories,
@@ -129,6 +129,11 @@ export async function applyPlanSuggestion(s: PlanSuggestion): Promise<void> {
   }
 }
 
+/** True when the date belongs to the currently loaded budget period. */
+function inLoadedPeriod(iso: string): boolean {
+  return periodOf(iso, budget.state.household?.cycleStartDay ?? 1) === budget.state.month;
+}
+
 /** Keeps the account card in sync with a movement without a full reload. */
 function shiftAccount(accountId: string | undefined, delta: number) {
   if (!accountId || delta === 0) return;
@@ -169,15 +174,15 @@ export async function recordTransaction(input: {
       pending: true
     };
     enqueueOp({ id: uid(), type: 'create', tx: pending });
-    if (occurredOn.slice(0, 7) === budget.state.month) {
+    if (inLoadedPeriod(occurredOn)) {
       budget.state = { ...budget.state, transactions: [pending, ...budget.state.transactions] };
       shiftAccount(pending.accountId, -pending.amount);
     }
     return pending;
   }
-  // The store only holds one month: a transaction booked into another month
-  // must not be prepended or shift this month's account balances.
-  if (saved.occurredOn.slice(0, 7) === budget.state.month) {
+  // The store only holds one period: a transaction booked into another period
+  // must not be prepended or shift this period's account balances.
+  if (inLoadedPeriod(saved.occurredOn)) {
     budget.state = { ...budget.state, transactions: [saved, ...budget.state.transactions] };
     shiftAccount(saved.accountId, -saved.amount);
   } else {
@@ -206,12 +211,16 @@ export async function updateTransaction(id: string, patch: TxPatch): Promise<Tra
       enqueueOp({ id: uid(), type: 'update', txId: id, next, prev });
     }
   }
+  const prevIn = inLoadedPeriod(prev.occurredOn);
+  const nextIn = inLoadedPeriod(next.occurredOn);
   budget.state = {
     ...budget.state,
-    transactions: budget.state.transactions.map((t) => (t.id === id ? (t.pending ? { ...next, pending: true } : next) : t))
+    transactions: nextIn
+      ? budget.state.transactions.map((t) => (t.id === id ? (t.pending ? { ...next, pending: true } : next) : t))
+      : budget.state.transactions.filter((t) => t.id !== id)
   };
-  shiftAccount(prev.accountId, prev.amount);
-  shiftAccount(next.accountId, -next.amount);
+  if (prevIn) shiftAccount(prev.accountId, prev.amount);
+  if (nextIn) shiftAccount(next.accountId, -next.amount);
   return next;
 }
 
@@ -246,7 +255,7 @@ export async function restoreTransaction(tx: Transaction): Promise<void> {
   } else {
     restored = await api.restoreTx(tx.id);
   }
-  if (restored.occurredOn.slice(0, 7) !== budget.state.month) return;
+  if (!inLoadedPeriod(restored.occurredOn)) return;
   if (budget.state.transactions.some((t) => t.id === restored.id)) return;
   budget.state = { ...budget.state, transactions: [restored, ...budget.state.transactions] };
   shiftAccount(restored.accountId, -restored.amount);
@@ -323,6 +332,19 @@ export async function renameHousehold(id: string, name: string): Promise<void> {
   const res = await api.renameHousehold(id, name);
   if (budget.state.household?.id === id) {
     budget.state = { ...budget.state, household: { ...budget.state.household, name: res.name } };
+  }
+}
+
+export async function setHouseholdCycleStartDay(id: string, day: number): Promise<void> {
+  const res = await api.setHouseholdCycle(id, day);
+  if (budget.state.household?.id === id) {
+    budget.state = {
+      ...budget.state,
+      household: { ...budget.state.household, cycleStartDay: res.cycleStartDay }
+    };
+  }
+  if (!(await load(budget.state.month))) {
+    throw new Error(budget.error ?? 'Gagal memuat data terbaru.');
   }
 }
 

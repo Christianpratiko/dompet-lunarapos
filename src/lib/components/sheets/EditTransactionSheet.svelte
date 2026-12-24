@@ -5,7 +5,7 @@
   import { budget, removeTransaction, restoreTransaction, updateTransaction } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { byGroup } from '$lib/budget';
-  import { formatNumber, parseAmount } from '$lib/money';
+  import { formatNumber, parseAmount, periodBounds, periodOf } from '$lib/money';
   import { amountInput } from '$lib/amountInput';
   import type { Transaction } from '$lib/types';
 
@@ -27,6 +27,19 @@
   let categoryId = $state(untrack(() => transaction.categoryId ?? ''));
   let occurredOn = $state(untrack(() => transaction.occurredOn));
   let note = $state(untrack(() => transaction.note ?? ''));
+  const cycleDay = $derived(budget.state.household?.cycleStartDay ?? 1);
+  const bounds = $derived(periodBounds(budget.state.month, cycleDay));
+
+  /** Day before the exclusive period end, as YYYY-MM-DD. */
+  function periodLastDay(endExclusive: string): string {
+    const [y, m, d] = endExclusive.split('-').map(Number);
+    const prev = new Date(y, m - 1, d - 1);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${prev.getFullYear()}-${pad(prev.getMonth() + 1)}-${pad(prev.getDate())}`;
+  }
+
+  const periodEnd = $derived(periodLastDay(bounds.end));
+
   let error = $state('');
   let saving = $state(false);
   let deleting = $state(false);
@@ -56,6 +69,10 @@
     }
     if (!occurredOn) {
       error = 'Pilih tanggal.';
+      return;
+    }
+    if (periodOf(occurredOn, cycleDay) !== budget.state.month) {
+      error = 'Tanggal harus di periode ini.';
       return;
     }
     saving = true;
@@ -179,7 +196,7 @@
 
       <div class="form-row">
         <label for="edit-tx-date">Tanggal</label>
-        <input id="edit-tx-date" type="date" bind:value={occurredOn} disabled={saving || deleting} />
+        <input id="edit-tx-date" type="date" bind:value={occurredOn} min={bounds.start} max={periodEnd} disabled={saving || deleting} />
       </div>
 
       <div class="form-row">

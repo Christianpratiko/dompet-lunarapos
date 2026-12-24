@@ -61,6 +61,7 @@ export interface HouseholdRef {
   id: string;
   name: string;
   role: HouseholdRole;
+  cycleStartDay: number;
 }
 
 export interface HouseholdMember {

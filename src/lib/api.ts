@@ -172,6 +172,11 @@ export const api = {
     req<HouseholdRef>('/api/households', { method: 'POST', body: JSON.stringify({ name }) }),
   renameHousehold: (id: string, name: string) =>
     req<{ ok: boolean; name: string }>(`/api/households/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  setHouseholdCycle: (id: string, cycleStartDay: number) =>
+    req<{ ok: boolean; cycleStartDay: number; name: string }>(`/api/households/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ cycleStartDay })
+    }),
   removeHouseholdMember: (householdId: string, userId: string) =>
     req<void>(`/api/households/${householdId}/members/${userId}`, { method: 'DELETE' }),
   deleteHousehold: (householdId: string) =>

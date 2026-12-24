@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireHousehold } from '../households.mjs';
-import { todayJakarta, validDate, validMonth, normalizeMonth, monthStart } from '../db.mjs';
+import { todayJakarta, validDate, validMonth, normalizeMonth, monthStart, periodRange } from '../db.mjs';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_TEXT_CHARS = 4000;
@@ -105,7 +105,8 @@ async function ocrReceipt(image) {
   return { text: text.slice(0, 8000) };
 }
 
-async function buildPlanContext(pool, householdId, month) {
+async function buildPlanContext(pool, householdId, month, cycleStartDay = 1) {
+  const { start } = periodRange(month, cycleStartDay);
   const [{ rows }, { rows: historyRows }] = await Promise.all([
     pool.query(
       `select c.name, c.group_kind, coalesce(bl.planned, 0) as planned
@@ -114,7 +115,7 @@ async function buildPlanContext(pool, householdId, month) {
        left join budget_lines bl on bl.budget_month_id = bm.id and bl.category_id = c.id
        where c.household_id = $1 and c.archived = false
        order by c.group_kind, c.sort_order, c.name`,
-      [householdId, month]
+      [householdId, monthStart(month)]
     ),
     pool.query(
       `select to_char(t.occurred_on, 'YYYY-MM') as month, c.group_kind, c.name, sum(t.amount) as actual
@@ -124,7 +125,7 @@ async function buildPlanContext(pool, householdId, month) {
          and t.occurred_on >= ($2::date - interval '3 months') and t.occurred_on < $2::date
        group by 1, c.group_kind, c.name
        order by 1, c.group_kind, c.name`,
-      [householdId, month]
+      [householdId, start]
     )
   ]);
   return {
@@ -209,13 +210,13 @@ function sanitizePlanGroup(raw) {
 }
 
 /** Ask the configured chat model for a zero-based monthly plan. */
-async function suggestPlan(pool, householdId, sourceText, month) {
+async function suggestPlan(pool, householdId, sourceText, month, cycleStartDay = 1) {
   const apiKey = process.env.AI_API_KEY;
   if (!apiKey) return { error: 'ai_not_configured' };
   const baseUrl = (process.env.AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
   const model = process.env.AI_MODEL || 'gpt-4o-mini';
 
-  const { existing, history } = await buildPlanContext(pool, householdId, month);
+  const { existing, history } = await buildPlanContext(pool, householdId, month, cycleStartDay);
   const prompt = buildPlanPrompt(existing, month, sourceText, history);
 
   let payload;
@@ -293,7 +294,8 @@ async function callChat(system, prompt, timeoutMs = 30000) {
   }
 }
 
-async function loadMonthSnapshot(pool, householdId, month) {
+async function loadMonthSnapshot(pool, householdId, month, cycleStartDay = 1) {
+  const { start, end } = periodRange(month, cycleStartDay);
   const { rows } = await pool.query(
     `select c.name, c.group_kind,
             coalesce(bl.planned, 0) as planned,
@@ -305,12 +307,12 @@ async function loadMonthSnapshot(pool, householdId, month) {
        select t.category_id, sum(t.amount) as actual
        from transactions t
        where t.household_id = $1 and t.deleted_at is null
-         and t.occurred_on >= $2::date and t.occurred_on < ($2::date + interval '1 month')
+         and t.occurred_on >= $3::date and t.occurred_on < $4::date
        group by t.category_id
      ) sp on sp.category_id = c.id
      where c.household_id = $1 and c.archived = false
      order by c.group_kind, c.sort_order, c.name`,
-    [householdId, month]
+    [householdId, monthStart(month), start, end]
   );
   return rows
     .map((row) => ({
@@ -322,16 +324,17 @@ async function loadMonthSnapshot(pool, householdId, month) {
     .filter((row) => row.planned !== 0 || row.actual !== 0);
 }
 
-function buildSummaryPrompt(rows, month) {
+function buildSummaryPrompt(rows, month, cycleStartDay = 1) {
   const today = todayJakarta();
-  const currentMonth = today.slice(0, 7);
-  const [year, mon] = month.split('-').map(Number);
-  const daysInMonth = new Date(Date.UTC(year, mon, 0)).getUTCDate();
-  const isCurrent = month === currentMonth;
-  const daysLeft = isCurrent ? daysInMonth - Number(today.slice(8, 10)) + 1 : 0;
+  const { start, end } = periodRange(month, cycleStartDay);
+  const isCurrent = today >= start && today < end;
+  const daysLeft = Math.max(
+    1,
+    Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000)
+  );
   const monthStatus = isCurrent
-    ? `Hari ini ${today}; sisa ${daysLeft} hari lagi di bulan ini (termasuk hari ini).`
-    : `Hari ini ${today}; bulan ${month} sudah lewat/tertutup.`;
+    ? `Hari ini ${today}; sisa ${daysLeft} hari lagi di periode ini (termasuk hari ini).`
+    : `Hari ini ${today}; periode ${month} sudah lewat/tertutup.`;
 
   const incomePlanned = rows.filter((r) => r.group === 'income').reduce((sum, r) => sum + r.planned, 0);
   const expenseRows = rows.filter((r) => r.group !== 'income');
@@ -341,7 +344,7 @@ function buildSummaryPrompt(rows, month) {
         .join('\n')
     : '(none)';
 
-  return `Tulis ringkasan singkat anggaran bulanan keluarga untuk bulan ${month} dalam bahasa Indonesia.
+  return `Tulis ringkasan singkat anggaran bulanan keluarga untuk periode ${month} (${start} s.d. ${end} eksklusif) dalam bahasa Indonesia.
 ${monthStatus}
 
 Total pemasukan direncanakan: ${incomePlanned}
@@ -361,14 +364,14 @@ Aturan:
 }
 
 /** Ask the configured chat model for a short monthly budget summary note. */
-async function summarizeMonth(pool, householdId, month) {
+async function summarizeMonth(pool, householdId, month, cycleStartDay = 1) {
   if (!process.env.AI_API_KEY) return { error: 'ai_not_configured' };
-  const rows = await loadMonthSnapshot(pool, householdId, month);
+  const rows = await loadMonthSnapshot(pool, householdId, month, cycleStartDay);
   if (!rows.length) return { error: 'empty_state' };
 
   const result = await callChat(
     'You are a careful household budget coach. Reply with JSON only.',
-    buildSummaryPrompt(rows, month),
+    buildSummaryPrompt(rows, month, cycleStartDay),
     30000
   );
   if (result.error) return { error: result.error };
@@ -595,7 +598,7 @@ export function aiRouter(pool) {
       }
 
       if (classification.intent === 'plan') {
-        const result = await suggestPlan(pool, req.household.id, sourceText, monthStart(month));
+        const result = await suggestPlan(pool, req.household.id, sourceText, month, req.household.cycleStartDay);
         if (result.error === 'ai_not_configured') return res.status(503).json({ error: 'ai_not_configured' });
         if (result.error === 'invalid_plan') return res.status(422).json({ error: 'invalid_plan' });
         if (result.error) return res.status(502).json({ error: 'ai_failed' });
@@ -607,7 +610,7 @@ export function aiRouter(pool) {
       }
 
       if (classification.intent === 'summary') {
-        const result = await summarizeMonth(pool, req.household.id, monthStart(month));
+        const result = await summarizeMonth(pool, req.household.id, month, req.household.cycleStartDay);
         if (result.error === 'ai_not_configured') return res.status(503).json({ error: 'ai_not_configured' });
         if (result.error === 'empty_state') return res.status(422).json({ error: 'empty_state' });
         if (result.error) return res.status(502).json({ error: 'ai_failed' });

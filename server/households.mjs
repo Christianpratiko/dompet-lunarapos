@@ -7,7 +7,7 @@ const DEFAULT_ACCOUNT = 'Tunai';
 
 async function insertHousehold(client, userId, name) {
   const { rows: [h] } = await client.query(
-    'insert into households (name) values ($1) returning id, name',
+    'insert into households (name) values ($1) returning id, name, cycle_start_day',
     [name]
   );
   await client.query(
@@ -25,7 +25,7 @@ async function insertHousehold(client, userId, name) {
 export async function ensureUserHousehold(pool, user) {
   // One round trip: the membership and the user's active pointer come from the same row.
   const { rows: [membership] } = await pool.query(
-    `select h.id, h.name, hm.role, u.active_household_id
+    `select h.id, h.name, h.cycle_start_day, hm.role, u.active_household_id
      from household_members hm
      join households h on h.id = hm.household_id
      join users u on u.id = hm.user_id
@@ -45,8 +45,12 @@ export async function ensureUserHousehold(pool, user) {
   if (membership.active_household_id !== membership.id) {
     await pool.query('update users set active_household_id = $1 where id = $2', [membership.id, user.id]);
   }
-  delete membership.active_household_id;
-  return membership;
+  return {
+    id: membership.id,
+    name: membership.name,
+    role: membership.role,
+    cycleStartDay: Number(membership.cycle_start_day) || 1
+  };
 }
 
 /** Authenticates the user and resolves their active household for data routes. */
@@ -75,7 +79,7 @@ export function householdsRouter(pool) {
     try {
       const active = await ensureUserHousehold(pool, req.user);
       const { rows } = await pool.query(
-        `select h.id, h.name, hm.role
+        `select h.id, h.name, h.cycle_start_day, hm.role
          from household_members hm join households h on h.id = hm.household_id
          where hm.user_id = $1
          order by hm.joined_at, h.created_at`,
@@ -108,6 +112,7 @@ export function householdsRouter(pool) {
           id: h.id,
           name: h.name,
           role: h.role,
+          cycleStartDay: Number(h.cycle_start_day) || 1,
           members: membersBy.get(h.id) ?? []
         }))
       });
@@ -132,7 +137,7 @@ export function householdsRouter(pool) {
       const h = await insertHousehold(client, req.user.id, name);
       await client.query('update users set active_household_id = $1 where id = $2', [h.id, req.user.id]);
       await client.query('commit');
-      res.status(201).json({ id: h.id, name: h.name, role: 'owner' });
+      res.status(201).json({ id: h.id, name: h.name, role: 'owner', cycleStartDay: Number(h.cycle_start_day) || 1 });
     } catch (e) {
       await client.query('rollback');
       if (e.code === '23505') return res.status(409).json({ error: 'already_in_household' });
@@ -145,18 +150,39 @@ export function householdsRouter(pool) {
   r.patch('/households/:id', requireUser, async (req, res, next) => {
     try {
       if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
-      const name = String(req.body?.name ?? '').trim().slice(0, 80);
-      if (!name) return res.status(400).json({ error: 'name required' });
+      const body = req.body ?? {};
+      const hasName = body.name !== undefined;
+      const hasCycle = body.cycleStartDay !== undefined;
+      if (!hasName && !hasCycle) return res.status(400).json({ error: 'nothing_to_update' });
+
+      const sets = [];
+      const params = [];
+      if (hasName) {
+        const name = String(body.name ?? '').trim().slice(0, 80);
+        if (!name) return res.status(400).json({ error: 'name required' });
+        params.push(name);
+        sets.push(`name = $${params.length}`);
+      }
+      if (hasCycle) {
+        const cycle = Number(body.cycleStartDay);
+        if (!Number.isInteger(cycle) || cycle < 1 || cycle > 31) {
+          return res.status(400).json({ error: 'invalid_cycle_day' });
+        }
+        params.push(cycle);
+        sets.push(`cycle_start_day = $${params.length}`);
+      }
+
+      params.push(req.params.id, req.user.id);
       const { rows } = await pool.query(
-        `update households h set name = $3
-         where h.id = $1 and exists (
-           select 1 from household_members hm where hm.household_id = h.id and hm.user_id = $2
+        `update households h set ${sets.join(', ')}
+         where h.id = $${params.length - 1} and exists (
+           select 1 from household_members hm where hm.household_id = h.id and hm.user_id = $${params.length}
          )
-         returning h.name`,
-        [req.params.id, req.user.id, name]
+         returning h.name, h.cycle_start_day`,
+        params
       );
       if (!rows[0]) return res.status(404).json({ error: 'not found' });
-      res.json({ ok: true, name: rows[0].name });
+      res.json({ ok: true, name: rows[0].name, cycleStartDay: Number(rows[0].cycle_start_day) || 1 });
     } catch (e) {
       next(e);
     }
@@ -370,7 +396,7 @@ export function householdsRouter(pool) {
     try {
       await client.query('begin');
       const { rows: [invite] } = await client.query(
-        `select i.token, i.household_id, i.expires_at, i.accepted_at, h.name
+        `select i.token, i.household_id, i.expires_at, i.accepted_at, h.name, h.cycle_start_day
          from household_invites i join households h on h.id = i.household_id
          where i.token = $1
          for update of i`,
@@ -414,7 +440,14 @@ export function householdsRouter(pool) {
         req.user.id
       ]);
       await client.query('commit');
-      res.json({ ok: true, household: { id: invite.household_id, name: invite.name } });
+      res.json({
+        ok: true,
+        household: {
+          id: invite.household_id,
+          name: invite.name,
+          cycleStartDay: Number(invite.cycle_start_day) || 1
+        }
+      });
     } catch (e) {
       await client.query('rollback');
       if (e.code === '23505') return res.status(409).json({ error: 'already_in_household' });

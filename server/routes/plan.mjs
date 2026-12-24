@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { createHash } from 'node:crypto';
-import { toTx, money, monthStart, validMonth, ensureBudgetMonth, upsertBudgetLine, validDate, isUuid } from '../db.mjs';
+import { toTx, money, monthStart, periodRange, validMonth, ensureBudgetMonth, upsertBudgetLine, validDate, isUuid } from '../db.mjs';
 import { requireHousehold } from '../households.mjs';
 
 const MAX_NOTE_CHARS = 500;
@@ -14,7 +14,7 @@ export function planRouter(pool) {
       res.status(400).json({ error: 'invalid_month' });
       return null;
     }
-    return monthStart(String(value));
+    return String(value);
   };
   const requireHouseholdCtx = requireHousehold(pool);
 
@@ -256,7 +256,7 @@ export function planRouter(pool) {
         [req.params.id, householdId]
       );
       if (!catRows[0]) return res.status(404).json({ error: 'not found' });
-      const budgetMonthId = await ensureBudgetMonth(pool, householdId, month);
+      const budgetMonthId = await ensureBudgetMonth(pool, householdId, monthStart(month));
       await upsertBudgetLine(pool, budgetMonthId, req.params.id, planned);
       res.json({ ok: true, planned });
     } catch (e) {
@@ -301,7 +301,7 @@ export function planRouter(pool) {
            returning *`,
           [householdId, group, name]
         )).rows[0];
-        const budgetMonthId = await ensureBudgetMonth(client, householdId, month);
+        const budgetMonthId = await ensureBudgetMonth(client, householdId, monthStart(month));
         await upsertBudgetLine(client, budgetMonthId, cat.id, planned);
         await client.query('commit');
         res.status(201).json({ id: cat.id, name: cat.name, group: cat.group_kind, planned, sortOrder: cat.sort_order });
@@ -351,18 +351,19 @@ export function planRouter(pool) {
         await client.query('rollback');
         return res.status(404).json({ error: 'not found' });
       }
+      const { start, end } = periodRange(month, req.household.cycleStartDay);
       await client.query(
         `delete from budget_lines bl
          using budget_months bm
          where bl.budget_month_id = bm.id and bl.category_id = $1
            and bm.household_id = $2 and bm.month = $3::date`,
-        [req.params.id, householdId, month]
+        [req.params.id, householdId, monthStart(month)]
       );
       await client.query(
         `update transactions set deleted_at = now(), updated_at = now()
          where household_id = $1 and category_id = $2 and deleted_at is null
-           and occurred_on >= $3::date and occurred_on < ($3::date + interval '1 month')`,
-        [householdId, req.params.id, month]
+           and occurred_on >= $3::date and occurred_on < $4::date`,
+        [householdId, req.params.id, start, end]
       );
       await client.query(
         `update categories set archived = true
@@ -409,7 +410,8 @@ export function planRouter(pool) {
         return res.status(400).json({ error: 'only fixed categories' });
       }
 
-      const monthKey = String(req.body.month);
+      const monthKey = month;
+      const { start, end } = periodRange(monthKey, req.household.cycleStartDay);
       const digest = createHash('md5').update(`fixed-settlement:${catRows[0].id}:${monthKey}`).digest('hex');
       const settlementClientId = `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20, 32)}`;
 
@@ -418,8 +420,8 @@ export function planRouter(pool) {
          from transactions
          where household_id = $1 and category_id = $2 and deleted_at is null
            and client_id <> $3::uuid
-           and occurred_on >= $4::date and occurred_on < ($4::date + interval '1 month')`,
-        [householdId, catRows[0].id, settlementClientId, month]
+           and occurred_on >= $4::date and occurred_on < $5::date`,
+        [householdId, catRows[0].id, settlementClientId, start, end]
       );
       const otherSum = Math.round(Number(sumRows[0].other_sum) * 100) / 100;
       if (actual < otherSum) {
@@ -482,7 +484,7 @@ export function planRouter(pool) {
              note = excluded.note,
              deleted_at = null,
              updated_at = now()`,
-          [householdId, settlementClientId, month, settlementAmount, accountId, catRows[0].id, catRows[0].name]
+          [householdId, settlementClientId, start, settlementAmount, accountId, catRows[0].id, catRows[0].name]
         );
       }
       await client.query('commit');
@@ -523,7 +525,7 @@ export function planRouter(pool) {
       let count = 0;
       try {
         await client.query('begin');
-        const budgetMonthId = await ensureBudgetMonth(client, householdId, month);
+        const budgetMonthId = await ensureBudgetMonth(client, householdId, monthStart(month));
         for (const item of deduped.values()) {
           const { rows: existing } = await client.query(
             `select id, archived from categories
@@ -577,7 +579,7 @@ export function planRouter(pool) {
       const to = requireMonth(req, res, req.body?.to);
       if (!to) return;
       const keepAmounts = Boolean(req.body?.keepAmounts);
-      const budgetMonthId = await ensureBudgetMonth(pool, householdId, to);
+      const budgetMonthId = await ensureBudgetMonth(pool, householdId, monthStart(to));
       await pool.query(
         `insert into budget_lines (budget_month_id, category_id, planned)
          select $1, bl.category_id, ${keepAmounts ? 'bl.planned' : '0'}
@@ -586,7 +588,7 @@ export function planRouter(pool) {
          join categories c on c.id = bl.category_id
          where src.household_id = $2 and c.household_id = $2 and src.month = $3::date
          on conflict (budget_month_id, category_id) do nothing`,
-        [budgetMonthId, householdId, from]
+        [budgetMonthId, householdId, monthStart(from)]
       );
       const { rowCount: accountBudgetLines } = await pool.query(
         `insert into account_budgets (household_id, account_id, budget_month_id, allocation)
@@ -596,7 +598,7 @@ export function planRouter(pool) {
          join accounts a on a.id = ab.account_id
          where ab.household_id = $2 and a.household_id = $2 and src.household_id = $2 and src.month = $3::date
          on conflict (account_id, budget_month_id) do nothing`,
-        [budgetMonthId, householdId, from]
+        [budgetMonthId, householdId, monthStart(from)]
       );
       res.json({ ok: true, categories: (await pool.query(
         'select count(*)::int n from budget_lines where budget_month_id = $1', [budgetMonthId]

@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { money, normalizeMonth, monthStart, validMonth, toTx } from '../db.mjs';
+import { money, normalizeMonth, monthStart, periodRange, validMonth, toTx } from '../db.mjs';
 import { requireUser } from '../auth.mjs';
 import { ensureUserHousehold } from '../households.mjs';
 
@@ -27,7 +27,8 @@ export function stateRouter(pool) {
       if (!household) {
         return res.json({ month, household: null, defaultAccountId: null, accounts: [], categories: [], transactions: [] });
       }
-      const start = monthStart(month);
+      const { start, end } = periodRange(month, household.cycleStartDay);
+      const budgetMonthKey = monthStart(month);
       const householdId = household.id;
       const [
         { rows: accounts },
@@ -38,14 +39,14 @@ export function stateRouter(pool) {
         { rows: defaultAccount }
       ] = await Promise.all([
         // Month balance only: each month starts from zero, nothing carries over.
-        // One pass over the month's transactions, grouped per account, instead
+        // One pass over the period's transactions, grouped per account, instead
         // of two correlated subqueries per account.
         pool.query(
           `with spent as (
              select t.account_id as id, sum(t.amount) as total
              from transactions t
              where t.household_id = $1 and t.deleted_at is null
-               and t.occurred_on >= $2::date and t.occurred_on < ($2::date + interval '1 month')
+               and t.occurred_on >= $2::date and t.occurred_on < $3::date
              group by t.account_id
            )
            select a.id, a.name, a.kind, a.color, -coalesce(sp.total, 0) as balance
@@ -53,7 +54,7 @@ export function stateRouter(pool) {
            left join spent sp on sp.id = a.id
            where a.household_id = $1 and a.archived = false
            order by a.name`,
-          [householdId, start]
+          [householdId, start, end]
         ),
         // Only plan lines that exist for this month (or categories that really
         // have transactions in it): each month starts clean, a category appears
@@ -70,18 +71,18 @@ export function stateRouter(pool) {
                or exists (
                  select 1 from transactions t
                  where t.category_id = c.id and t.household_id = $1 and t.deleted_at is null
-                   and t.occurred_on >= $2::date and t.occurred_on < ($2::date + interval '1 month')
+                   and t.occurred_on >= $3::date and t.occurred_on < $4::date
                )
              )
            order by c.sort_order, c.name`,
-          [householdId, start]
+          [householdId, budgetMonthKey, start, end]
         ),
         pool.query(
           `select * from transactions
            where household_id = $1 and deleted_at is null
-             and occurred_on >= $2::date and occurred_on < ($2::date + interval '1 month')
+             and occurred_on >= $2::date and occurred_on < $3::date
            order by occurred_on desc, updated_at desc`,
-          [householdId, start]
+          [householdId, start, end]
         ),
         pool.query(
           `select bl.category_id, bl.planned
@@ -89,14 +90,14 @@ export function stateRouter(pool) {
            join budget_months bm on bm.id = bl.budget_month_id
            join categories c on c.id = bl.category_id
            where bm.household_id = $1 and c.household_id = $1 and bm.month = $2::date`,
-          [householdId, start]
+          [householdId, budgetMonthKey]
         ),
         pool.query(
           `select ab.account_id, ab.allocation
            from account_budgets ab
            join budget_months bm on bm.id = ab.budget_month_id
            where ab.household_id = $1 and bm.household_id = $1 and bm.month = $2::date`,
-          [householdId, start]
+          [householdId, budgetMonthKey]
         ),
         // A stale default (archived account, or from a household the user left) reads as none.
         pool.query(

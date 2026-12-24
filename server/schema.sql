@@ -32,6 +32,8 @@ create table if not exists households (
   name text not null default 'Keluarga',
   created_at timestamptz not null default now()
 );
+-- Day of the month the household's budget period starts (clamped to month length).
+alter table households add column if not exists cycle_start_day int not null default 1;
 
 create table if not exists household_members (
   household_id uuid not null references households(id) on delete cascade,

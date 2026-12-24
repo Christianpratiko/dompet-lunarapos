@@ -1,14 +1,21 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
+  import { currentPeriod } from '$lib/money';
 
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
   let {
     currentMonth,
+    cycleStartDay = 1,
     onClose,
     onSelect
-  }: { currentMonth: string; onClose: () => void; onSelect: (month: string) => void } = $props();
+  }: {
+    currentMonth: string;
+    cycleStartDay?: number;
+    onClose: () => void;
+    onSelect: (month: string) => void;
+  } = $props();
 
   let pickerYear = $state(untrack(() => Number(currentMonth.slice(0, 4)) || new Date().getFullYear()));
 
@@ -19,8 +26,9 @@
   }
 
   function jumpToCurrentMonth() {
-    const now = new Date();
-    pickMonth(now.getMonth(), now.getFullYear());
+    const period = currentPeriod(new Date(), cycleStartDay);
+    const [y, m] = period.split('-').map(Number);
+    pickMonth(m - 1, y);
   }
 </script>
 

@@ -11,7 +11,7 @@
   import { showToast } from '$lib/stores/toast.svelte';
   import { clearAssistant } from '$lib/stores/assistant.svelte';
   import { hardReload, promptInstall, shouldOfferInstall } from '$lib/stores/pwa.svelte';
-  import { currentMonth, monthLabel, shiftMonth } from '$lib/money';
+  import { currentPeriod, periodLabel, shiftMonth } from '$lib/money';
   import AppHeader from '$lib/components/AppHeader.svelte';
   import TabBar from '$lib/components/TabBar.svelte';
   import Toast from '$lib/components/Toast.svelte';
@@ -62,8 +62,9 @@
   const showInstall = $derived(shouldOfferInstall());
   const editAccount = $derived(data.accounts.find((a) => a.id === accountEditId) ?? null);
   const fixedCat = $derived(data.categories.find((c) => c.id === fixedId) ?? null);
-  const monthText = $derived(monthLabel(data.month));
-  const isCurrentMonth = $derived(data.month === currentMonth());
+  const cycleDay = $derived(data.household?.cycleStartDay ?? 1);
+  const monthText = $derived(periodLabel(data.month, cycleDay));
+  const isCurrentMonth = $derived(data.month === currentPeriod(new Date(), cycleDay));
   const currentTab = $derived(tabPath(page.url.pathname));
   // True while SvelteKit fetches the target route's code chunk (slow links).
   const navBusy = $derived(navigating.to !== null);
@@ -164,16 +165,16 @@
 
   async function changeMonth(delta: number) {
     const target = shiftMonth(data.month, delta);
-    if (await load(target)) showToast(monthLabel(target));
+    if (await load(target)) showToast(periodLabel(target, cycleDay));
   }
 
   async function changeMonthTo(month: string) {
-    if (await load(month)) showToast(monthLabel(month));
+    if (await load(month)) showToast(periodLabel(month, cycleDay));
   }
 
   async function goToCurrentMonth() {
-    const target = currentMonth();
-    if (await load(target)) showToast(monthLabel(target));
+    const target = currentPeriod(new Date(), cycleDay);
+    if (await load(target)) showToast(periodLabel(target, cycleDay));
   }
 
   function openAdd(prefillCategory?: string) {
@@ -417,7 +418,7 @@
       <FixedActualSheet category={fixedCat} onClose={() => (fixedId = '')} onAddPayment={(categoryId) => openAdd(`fixed:${categoryId}`)} />
     {/if}
     {#if monthOpen}
-      <MonthSheet currentMonth={data.month} onClose={() => (monthOpen = false)} onSelect={changeMonthTo} />
+      <MonthSheet currentMonth={data.month} cycleStartDay={cycleDay} onClose={() => (monthOpen = false)} onSelect={changeMonthTo} />
     {/if}
     {#if familyOpen && data.household}
       <FamilySheet onClose={() => (familyOpen = false)} onActiveChanged={handleHouseholdChanged} />
