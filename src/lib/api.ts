@@ -8,6 +8,7 @@ import type {
   InviteInfo,
   HistoryQuery,
   HistoryTransaction,
+  RecentTransaction,
   Transaction,
   TxPatch
 } from './types';
@@ -23,6 +24,7 @@ interface StateResponse {
   accounts: Account[];
   categories: Category[];
   transactions: Transaction[];
+  recent: RecentTransaction[];
 }
 
 /** Maps a non-ok response to the user-facing Error shared by req and downloadExport. */
@@ -168,8 +170,8 @@ export const api = {
     }),
 
   households: () => req<{ activeId: string | null; households: HouseholdWithMembers[] }>('/api/households'),
-  createHousehold: (name: string) =>
-    req<HouseholdRef>('/api/households', { method: 'POST', body: JSON.stringify({ name }) }),
+  createHousehold: (name: string, starterPlan = false) =>
+    req<HouseholdRef>('/api/households', { method: 'POST', body: JSON.stringify({ name, starterPlan }) }),
   renameHousehold: (id: string, name: string) =>
     req<{ ok: boolean; name: string }>(`/api/households/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
   setHouseholdCycle: (id: string, cycleStartDay: number) =>

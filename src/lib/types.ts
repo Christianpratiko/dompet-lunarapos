@@ -83,6 +83,13 @@ export interface InviteInfo {
   expiresAt?: string;
 }
 
+export interface RecentTransaction {
+  categoryId: string;
+  accountId: string;
+  amount: number;
+  note: string;
+}
+
 export interface BudgetState {
   month: string;
   household: HouseholdRef | null;
@@ -91,6 +98,7 @@ export interface BudgetState {
   accounts: Account[];
   categories: Category[];
   transactions: Transaction[];
+  recent: RecentTransaction[];
 }
 
 export interface User {

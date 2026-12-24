@@ -1,9 +1,48 @@
 import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
 import { requestOrigin, requireUser as makeRequireUser, userFromRequest } from './auth.mjs';
-import { isUuid } from './db.mjs';
+import { ensureBudgetMonth, isUuid, monthStart, todayJakarta } from './db.mjs';
 
 const DEFAULT_ACCOUNT = 'Tunai';
+
+const STARTER_PLAN = [
+  ['income', 'Gaji'],
+  ['fixed', 'Tempat Tinggal'],
+  ['fixed', 'Langganan'],
+  ['variable', 'Makan'],
+  ['variable', 'Transportasi'],
+  ['variable', 'Belanja']
+];
+
+/** Seeds the generic starter categories and zero plan for the current month, in one transaction on `client`. */
+async function seedStarterPlan(client, householdId) {
+  const month = todayJakarta().slice(0, 7);
+  const groupKinds = [];
+  const names = [];
+  const sortOrders = [];
+  const counts = new Map();
+  for (const [group, name] of STARTER_PLAN) {
+    const sortOrder = counts.get(group) ?? 0;
+    counts.set(group, sortOrder + 1);
+    groupKinds.push(group);
+    names.push(name);
+    sortOrders.push(sortOrder);
+  }
+  const { rows: cats } = await client.query(
+    `insert into categories (household_id, group_kind, name, sort_order)
+     select $1::uuid, v.group_kind, v.name, v.sort_order
+     from unnest($2::text[], $3::text[], $4::int[]) as v(group_kind, name, sort_order)
+     returning id`,
+    [householdId, groupKinds, names, sortOrders]
+  );
+  const budgetMonthId = await ensureBudgetMonth(client, householdId, monthStart(month));
+  await client.query(
+    `insert into budget_lines (budget_month_id, category_id, planned)
+     select $1::uuid, c, 0 from unnest($2::uuid[]) as c
+     on conflict (budget_month_id, category_id) do update set planned = excluded.planned`,
+    [budgetMonthId, cats.map((c) => c.id)]
+  );
+}
 
 async function insertHousehold(client, userId, name) {
   const { rows: [h] } = await client.query(
@@ -135,6 +174,7 @@ export function householdsRouter(pool) {
         return res.status(409).json({ error: 'already_in_household' });
       }
       const h = await insertHousehold(client, req.user.id, name);
+      if (req.body?.starterPlan === true) await seedStarterPlan(client, h.id);
       await client.query('update users set active_household_id = $1 where id = $2', [h.id, req.user.id]);
       await client.query('commit');
       res.status(201).json({ id: h.id, name: h.name, role: 'owner', cycleStartDay: Number(h.cycle_start_day) || 1 });

@@ -25,7 +25,15 @@ export function stateRouter(pool) {
       const month = normalizeMonth(req.query.month);
       const household = await ensureUserHousehold(pool, req.user);
       if (!household) {
-        return res.json({ month, household: null, defaultAccountId: null, accounts: [], categories: [], transactions: [] });
+        return res.json({
+          month,
+          household: null,
+          defaultAccountId: null,
+          accounts: [],
+          categories: [],
+          transactions: [],
+          recent: []
+        });
       }
       const { start, end } = periodRange(month, household.cycleStartDay);
       const budgetMonthKey = monthStart(month);
@@ -36,7 +44,8 @@ export function stateRouter(pool) {
         { rows: txs },
         { rows: planned },
         { rows: allocations },
-        { rows: defaultAccount }
+        { rows: defaultAccount },
+        { rows: recentRows }
       ] = await Promise.all([
         // Month balance only: each month starts from zero, nothing carries over.
         // One pass over the period's transactions, grouped per account, instead
@@ -106,6 +115,20 @@ export function stateRouter(pool) {
            join accounts a on a.id = u.default_account_id and a.household_id = $2 and a.archived = false
            where u.id = $1`,
           [req.user.id, householdId]
+        ),
+        // Latest distinct active category/account pairs across all months, newest first.
+        pool.query(
+          `select category_id, account_id, amount, note
+           from (
+             select distinct on (t.category_id, t.account_id)
+               t.category_id, t.account_id, t.amount, t.note, t.occurred_on, t.updated_at
+             from transactions t
+             where t.household_id = $1 and t.deleted_at is null and t.category_id is not null
+             order by t.category_id, t.account_id, t.occurred_on desc, t.updated_at desc
+           ) s
+           order by occurred_on desc, updated_at desc
+           limit 5`,
+          [householdId]
         )
       ]);
 
@@ -131,7 +154,13 @@ export function stateRouter(pool) {
           planned: plannedByCat.get(c.id) ?? 0,
           sortOrder: c.sort_order
         })),
-        transactions: txs.map(toTx)
+        transactions: txs.map(toTx),
+        recent: recentRows.map((r) => ({
+          categoryId: r.category_id,
+          accountId: r.account_id,
+          amount: money(r.amount),
+          note: r.note ?? ''
+        }))
       });
     } catch (e) {
       next(e);

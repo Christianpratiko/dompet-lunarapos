@@ -30,6 +30,34 @@
       ...variableExpenses.map((c) => `var:${c.id}`)
     ])
   );
+  const recentEntries = $derived.by(() => {
+    const fixedById = new Map(fixedExpenses.map((c) => [c.id, c]));
+    const variableById = new Map(variableExpenses.map((c) => [c.id, c]));
+    const accountIds = new Set(sources.map((a) => a.id));
+    const entries: Array<{
+      key: string;
+      categoryValue: string;
+      categoryName: string;
+      accountId: string;
+      amount: number;
+      note: string;
+    }> = [];
+    for (const item of budget.state.recent) {
+      const fixed = fixedById.get(item.categoryId);
+      const variable = variableById.get(item.categoryId);
+      if (!fixed && !variable) continue;
+      if (!accountIds.has(item.accountId) || !(item.amount > 0)) continue;
+      entries.push({
+        key: `${item.categoryId}:${item.accountId}`,
+        categoryValue: fixed ? `fixed:${fixed.id}` : `var:${variable!.id}`,
+        categoryName: (fixed ?? variable)!.name,
+        accountId: item.accountId,
+        amount: item.amount,
+        note: item.note
+      });
+    }
+    return entries;
+  });
 
   function defaultCategoryValue(): string {
     if (variableExpenses.length) return `var:${variableExpenses[0].id}`;
@@ -76,6 +104,7 @@
       return defaultDate();
     })
   );
+  let amountKey = $state(0);
   let addError = $state('');
   let saving = $state(false);
   let saved = $state(false);
@@ -89,6 +118,16 @@
   });
 
   const periodEnd = $derived(periodLastDay(bounds.end));
+
+  function applyRecent(entry: (typeof recentEntries)[number]) {
+    addAmount = String(Math.round(entry.amount));
+    addCategory = entry.categoryValue;
+    addSource = entry.accountId;
+    addNote = entry.note;
+    addDate = defaultDate();
+    addError = '';
+    amountKey += 1;
+  }
 
   async function submitAdd(e: SubmitEvent) {
     e.preventDefault();
@@ -146,6 +185,23 @@
   <form id="tx-form" class="sheet-body form-stack" onsubmit={submitAdd} aria-busy={saving}>
     {#if suggestion}
       <p class="ai-prefill-note"><span class="ai-badge">Terisi AI</span> Periksa isian lalu simpan.</p>
+    {:else if recentEntries.length > 0}
+      <div class="recent-block" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
+        <span class="field-label" id="tx-recent-label">Catat lagi</span>
+        <div class="recent-chips" role="group" aria-labelledby="tx-recent-label">
+          {#each recentEntries as entry (entry.key)}
+            <button
+              type="button"
+              class="recent-chip"
+              aria-label={`Catat lagi: ${entry.categoryName} Rp ${formatNumber(entry.amount)}`}
+              onclick={() => applyRecent(entry)}
+            >
+              <span class="recent-chip-name">{entry.categoryName}</span>
+              <span class="recent-chip-amount">Rp {formatNumber(entry.amount)}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
     {/if}
 
     <div in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
@@ -167,7 +223,9 @@
         <label for="tx-amount">Nominal</label>
         <div class="amount-input-wrap">
           <span class="rp-big" aria-hidden="true">Rp</span>
-          <input id="tx-amount" class="amount-input" type="text" inputmode="numeric" required placeholder="0" use:amountInput={{ value: addAmount, oninput: (v) => (addAmount = v) }} />
+          {#key amountKey}
+            <input id="tx-amount" class="amount-input" type="text" inputmode="numeric" required placeholder="0" use:amountInput={{ value: addAmount, oninput: (v) => (addAmount = v) }} />
+          {/key}
         </div>
       </div>
 

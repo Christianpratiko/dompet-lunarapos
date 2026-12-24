@@ -8,6 +8,7 @@
 
   let mode = $state<'create' | 'join'>('create');
   let familyName = $state('');
+  let starterPlan = $state(true);
   let inviteInput = $state('');
   let creating = $state(false);
   let joining = $state(false);
@@ -30,7 +31,7 @@
     creating = true;
     createError = null;
     try {
-      await createHousehold(name);
+      await createHousehold(name, starterPlan);
       showToast(`Keluarga "${name}" dibuat`);
     } catch (e) {
       createError = e instanceof Error ? e.message : 'Gagal membuat keluarga';
@@ -130,6 +131,13 @@
                   <p id="onboarding-create-hint" class="field-hint">Nama ini akan terlihat oleh anggota keluarga lain.</p>
                 {/if}
               </div>
+              <label class="starter-toggle">
+                <input type="checkbox" bind:checked={starterPlan} disabled={creating} aria-describedby="onboarding-starter-hint" />
+                <span class="starter-text">
+                  <strong>Isi rencana awal</strong>
+                  <small id="onboarding-starter-hint">Kategori umum seperti Makan, Transportasi, Gaji. Bisa diubah nanti.</small>
+                </span>
+              </label>
               <button type="submit" class="btn btn-primary btn-pill submit" disabled={creating || !familyName.trim()}>
                 {creating ? 'Membuat…' : 'Buat Keluarga'}
               </button>
@@ -358,6 +366,39 @@
     gap: var(--space-3);
   }
   .field-group { display: flex; flex-direction: column; }
+  .starter-toggle {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2);
+    min-block-size: 44px;
+    padding: var(--space-1) var(--space-1);
+    cursor: pointer;
+  }
+  .starter-toggle input {
+    flex: none;
+    inline-size: 18px;
+    block-size: 18px;
+    margin: 2px 0 0;
+    accent-color: var(--accent);
+  }
+  .starter-toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .starter-toggle input:disabled { opacity: 0.5; cursor: not-allowed; }
+  .starter-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-inline-size: 0;
+  }
+  .starter-text strong {
+    font-size: var(--fs-meta);
+    font-weight: 600;
+    color: var(--fg);
+  }
+  .starter-text small {
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--muted);
+  }
   .submit {
     inline-size: 100%;
     min-block-size: 48px;

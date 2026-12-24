@@ -17,7 +17,8 @@ const emptyState = (month: string): BudgetState => ({
   defaultAccountId: null,
   accounts: [],
   categories: [],
-  transactions: []
+  transactions: [],
+  recent: []
 });
 
 export const budget = $state<{
@@ -49,7 +50,8 @@ export async function load(month = budget.state.month): Promise<boolean> {
       defaultAccountId: data.defaultAccountId ?? null,
       accounts: data.accounts,
       categories: data.categories,
-      transactions: data.transactions
+      transactions: data.transactions,
+      recent: data.recent ?? []
     });
     budget.loaded = true;
     budget.error = null;
@@ -313,8 +315,8 @@ export async function setDefaultAccount(accountId: string | null): Promise<void>
   budget.state = { ...budget.state, defaultAccountId: res.accountId };
 }
 
-export async function createHousehold(name: string): Promise<void> {
-  await api.createHousehold(name);
+export async function createHousehold(name: string, starterPlan = false): Promise<void> {
+  await api.createHousehold(name, starterPlan);
   await load(budget.state.month);
 }
 
