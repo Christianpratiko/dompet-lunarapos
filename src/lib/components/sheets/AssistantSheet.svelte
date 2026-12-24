@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
-  import { assistant, clearAssistant, retryAssistant, sendAssistant } from '$lib/stores/assistant.svelte';
+  import { assistant, clearAssistant, retryAssistant, sendAssistant, type AssistantMessage } from '$lib/stores/assistant.svelte';
   import { budget } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { todayISO } from '$lib/money';
@@ -59,23 +59,14 @@
     draft = '';
   }
 
-  function chatTranscript(): string {
-    return assistant.messages
-      .map((msg) => {
-        const who = msg.role === 'user' ? 'Kamu' : 'Asisten';
-        const text = msg.text.trim() || (msg.role === 'user' && msg.image ? '[Gambar]' : '');
-        return `${who}: ${text}`;
-      })
-      .join('\n\n');
-  }
-
-  async function copyChat() {
-    if (assistant.messages.length === 0) return;
+  async function copyMessage(msg: AssistantMessage) {
+    const text = msg.text.trim() || (msg.role === 'user' && msg.image ? '[Gambar]' : '');
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(chatTranscript());
-      showToast('Riwayat chat disalin');
+      await navigator.clipboard.writeText(text);
+      showToast('Pesan disalin');
     } catch {
-      showToast('Gagal menyalin riwayat chat', 'error');
+      showToast('Gagal menyalin pesan', 'error');
     }
   }
 
@@ -150,20 +141,12 @@
     <div class="sheet-head-row">
       <button type="button" class="head-action" onclick={onClose}>Tutup</button>
       <span class="sheet-title">Asisten <span class="ai-badge">AI</span></span>
-      <span class="sheet-head-actions">
-        <button
-          type="button"
-          class="head-action"
-          onclick={copyChat}
-          disabled={busy || assistant.messages.length === 0}
-        >Salin</button>
-        <button
-          type="button"
-          class="head-action"
-          onclick={resetChat}
-          disabled={busy || assistant.messages.length === 0}
-        >Baru</button>
-      </span>
+      <button
+        type="button"
+        class="head-action"
+        onclick={resetChat}
+        disabled={busy || assistant.messages.length === 0}
+      >Baru</button>
     </div>
   </div>
   <div class="sheet-body assistant-body" bind:this={bodyEl} aria-busy={assistant.busy}>
@@ -188,13 +171,27 @@
       {#each assistant.messages as msg (msg.id)}
         {#if msg.role === 'user'}
           <div class="chat-row user" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
-            <div class="chat-bubble user">
-              {#if msg.image}
-                <img class="chat-image" src={msg.image} alt="Lampiran gambar" />
-              {/if}
-              {#if msg.text}
-                <span>{msg.text}</span>
-              {/if}
+            <div class="chat-bubble-wrap user">
+              <div class="chat-bubble user">
+                {#if msg.image}
+                  <img class="chat-image" src={msg.image} alt="Lampiran gambar" />
+                {/if}
+                {#if msg.text}
+                  <span>{msg.text}</span>
+                {/if}
+              </div>
+              <button
+                type="button"
+                class="chat-copy"
+                aria-label="Salin pesan"
+                title="Salin pesan"
+                onclick={() => copyMessage(msg)}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="9" y="9" width="11" height="11" rx="2" />
+                  <path d="M5 15V6a2 2 0 012-2h9" />
+                </svg>
+              </button>
             </div>
           </div>
         {:else}
@@ -205,14 +202,28 @@
                 class:error={msg.error}
                 role={msg.error ? 'alert' : undefined}
               >{msg.text}</div>
-              {#if msg.error && msg.retry}
+              <div class="chat-actions">
                 <button
                   type="button"
-                  class="chat-retry"
-                  onclick={() => handleRetry(msg.id)}
-                  disabled={busy}
-                >Coba lagi</button>
-              {/if}
+                  class="chat-copy"
+                  aria-label="Salin pesan"
+                  title="Salin pesan"
+                  onclick={() => copyMessage(msg)}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="9" y="9" width="11" height="11" rx="2" />
+                    <path d="M5 15V6a2 2 0 012-2h9" />
+                  </svg>
+                </button>
+                {#if msg.error && msg.retry}
+                  <button
+                    type="button"
+                    class="chat-retry"
+                    onclick={() => handleRetry(msg.id)}
+                    disabled={busy}
+                  >Coba lagi</button>
+                {/if}
+              </div>
             </div>
           </div>
         {/if}

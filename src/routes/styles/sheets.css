@@ -50,7 +50,6 @@
   .sheet-head-row h3 { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.01em; }
   .sheet-title { font-size: 0.9375rem; font-weight: 600; }
   .head-action { border: 0; background: transparent; color: var(--accent); font-size: 0.875rem; padding: 0; }
-  .sheet-head-actions { display: inline-flex; align-items: center; gap: var(--space-3); }
   .head-action.strong { font-weight: 600; }
   .head-action:disabled { opacity: 0.45; cursor: default; }
   .close-round {
@@ -321,7 +320,9 @@
     border-color: color-mix(in srgb, var(--danger) 45%, transparent);
   }
   .chat-bubble-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); max-width: 85%; }
+  .chat-bubble-wrap.user { align-items: flex-end; }
   .chat-bubble-wrap .chat-bubble { max-width: 100%; }
+  .chat-actions { display: inline-flex; align-items: center; gap: var(--space-2); }
   .chat-retry {
     border: 0;
     background: transparent;
@@ -329,6 +330,22 @@
     color: var(--accent);
     font-size: 0.75rem;
     font-weight: 600;
+  }
+  .chat-copy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--meta);
+    padding: 0;
+  }
+  .chat-copy svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  @media (hover: hover) {
+    .chat-copy:hover { color: var(--fg); background: color-mix(in srgb, var(--fg) 6%, transparent); }
   }
   .chat-retry:disabled { opacity: 0.5; cursor: default; }
   @media (hover: hover) {
