@@ -8,10 +8,14 @@ export const toast = $state<{
   visible: boolean;
   tone: 'ok' | 'error';
   action?: ToastAction;
+  duration: number;
+  seq: number;
 }>({
   text: '',
   visible: false,
-  tone: 'ok'
+  tone: 'ok',
+  duration: 2400,
+  seq: 0
 });
 
 let timer: number | undefined;
@@ -28,12 +32,15 @@ export function showToast(text: string, tone: 'ok' | 'error' = 'ok', action?: To
   toast.tone = tone;
   toast.action = action;
   toast.visible = true;
+  const ms = action ? 5000 : tone === 'error' ? 3600 : 2400;
+  toast.duration = ms;
+  toast.seq += 1;
   clearTimeout(timer);
   timer = window.setTimeout(
     () => {
       toast.visible = false;
       toast.action = undefined;
     },
-    action ? 5000 : tone === 'error' ? 3600 : 2400
+    ms
   );
 }

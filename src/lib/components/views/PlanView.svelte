@@ -1,5 +1,6 @@
 <script lang="ts">
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
+  import { onDestroy } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import { flip } from 'svelte/animate';
   import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
@@ -48,6 +49,19 @@
   let exporting = $state<'csv' | null>(null);
   let busyCatId = $state<string | null>(null);
   let editKey = $state<string | null>(null);
+  let pingId = $state<string | null>(null);
+  let pingTimer: number | undefined;
+
+  function pingRow(id: string) {
+    clearTimeout(pingTimer);
+    pingId = id;
+    pingTimer = window.setTimeout(() => {
+      pingId = null;
+      pingTimer = undefined;
+    }, 300);
+  }
+
+  onDestroy(() => clearTimeout(pingTimer));
 
   const reducedMotion = prefersReducedMotion();
   const rowIn = { duration: reducedMotion ? 0 : 200, easing: easeAppleOut };
@@ -131,6 +145,7 @@
     busyCatId = cat.id;
     try {
       await setPlanned(cat.id, value);
+      pingRow(cat.id);
     } catch (err) {
       el.value = formatNumber(cat.planned);
       showToast(err instanceof Error ? err.message : 'Gagal menyimpan rencana.', 'error');
@@ -157,6 +172,7 @@
       <div
         class="row"
         class:busy={busyCatId === cat.id}
+        class:ping={pingId === cat.id}
         aria-busy={busyCatId === cat.id}
         in:fly={{ y: 4, ...rowIn, delay: reducedMotion ? 0 : Math.min(i, 5) * 25 }}
         out:fade={rowOut}

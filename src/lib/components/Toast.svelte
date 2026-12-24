@@ -25,7 +25,6 @@
     class="toast"
     class:error={toast.tone === 'error'}
     role={toast.tone === 'error' ? 'alert' : 'status'}
-    in:toastMotion={{ y: -8, duration: prefersReducedMotion() ? 0 : 240 }}
     out:toastMotion={{ y: -6, duration: prefersReducedMotion() ? 0 : 150 }}
   >
     <span class="toast-dot" aria-hidden="true"></span>
@@ -33,10 +32,49 @@
     {#if toast.action}
       <button class="toast-action" type="button" onclick={runAction}>{toast.action.label}</button>
     {/if}
+    {#key toast.seq}
+      <span class="toast-progress" aria-hidden="true" style="--toast-dur: {toast.duration}ms"></span>
+    {/key}
   </div>
 {/if}
 
 <style>
+  .toast {
+    overflow: hidden;
+  }
+  /* Entry is a CSS keyframe (not a WAAPI transition): WebKit skips WAAPI
+     transform animations on freshly inserted nodes often enough that the
+     toast looked like it appeared in place on iOS. */
+  @media (prefers-reduced-motion: no-preference) {
+    .toast {
+      animation: toast-in var(--dur-med) var(--ease-out) both;
+    }
+    @keyframes toast-in {
+      from { opacity: 0; transform: translate(-50%, -12px) scale(0.97); }
+      to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+    }
+  }
+  .toast-progress {
+    display: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: color-mix(in srgb, currentColor 45%, transparent);
+    transform-origin: left center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .toast-progress {
+      display: block;
+      animation: toast-drain linear forwards;
+      animation-duration: var(--toast-dur);
+    }
+  }
+  @keyframes toast-drain {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+  }
   .toast-action {
     margin-left: 4px;
     padding: 2px 6px;

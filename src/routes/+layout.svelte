@@ -35,6 +35,18 @@
     navigator.serviceWorker?.register(`/sw.js?v=${version}`, { updateViaCache: 'none' }).catch(() => {});
     initPwa();
     refresh();
+
+    // iOS Safari ignores viewport zoom locks; block gesture-run pinch zoom
+    // and the long-press context menu on non-editable content.
+    const blockZoom = (e: Event) => e.preventDefault();
+    const blockMenu = (e: Event) => {
+      const t = e.target as Element | null;
+      if (t?.closest('input, textarea, [contenteditable]')) return;
+      e.preventDefault();
+    };
+    document.addEventListener('gesturestart', blockZoom, { passive: false });
+    document.addEventListener('gesturechange', blockZoom, { passive: false });
+    document.addEventListener('contextmenu', blockMenu);
   });
 
   $effect(() => {

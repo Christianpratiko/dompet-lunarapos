@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { fade, fly } from 'svelte/transition';
+  import { flip } from 'svelte/animate';
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import { setFixedActual } from '$lib/stores/budget.svelte';
@@ -39,6 +40,7 @@
   const sectionMotion = { duration: reducedMotion ? 0 : 240, easing: easeAppleOut };
   const rowMotion = { duration: reducedMotion ? 0 : 180, easing: easeAppleOut };
   const rowOutMotion = { duration: reducedMotion ? 0 : 150, easing: easeAppleOut };
+  const rowFlip = { duration: reducedMotion ? 0 : 220, easing: easeAppleOut };
   const segIndex = $derived(homeFilter === 'all' ? 0 : homeFilter === 'fixed' ? 1 : 2);
 
   const usageStatus = $derived(budgetStatus(summary.totalPlanned, summary.totalActual));
@@ -160,6 +162,7 @@
     <button type="button" class:active={homeFilter === 'variable'} aria-pressed={homeFilter === 'variable'} onclick={() => (homeFilter = 'variable')}>Harian</button>
   </div>
 
+  {#key homeFilter}
   {#if homeFilter === 'all' || homeFilter === 'fixed'}
     <div class="section" in:fly={{ y: 6, opacity: 0, ...sectionMotion }}>
       <div class="section-head">
@@ -177,6 +180,7 @@
             class:settling={settledId === item.id}
             in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: reducedMotion ? 0 : Math.min(i, 4) * 30 }}
             out:fade={rowOutMotion}
+            animate:flip={rowFlip}
           >
             <div class="row-main inline">
               <button type="button" class="check" class:checked={isPaid} onclick={() => toggleFixed(item)} aria-label={`Tandai ${item.name} lunas`} aria-busy={busyFixedId === item.id} disabled={busyFixedId !== null}>
@@ -230,6 +234,7 @@
             onclick={() => onDetail(cat.id)}
             in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: reducedMotion ? 0 : Math.min(i, 4) * 30 }}
             out:fade={rowOutMotion}
+            animate:flip={rowFlip}
           >
             <span class="var-top">
               <span class="var-left">
@@ -257,4 +262,5 @@
       </div>
     </div>
   {/if}
+  {/key}
 </section>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { fly } from 'svelte/transition';
+  import { fade, fly } from 'svelte/transition';
+  import { flip } from 'svelte/animate';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
   import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import { api } from '$lib/api';
@@ -12,6 +13,7 @@
   let { onClose, onActiveChanged }: { onClose: () => void; onActiveChanged: () => void } = $props();
 
   const reducedMotion = prefersReducedMotion();
+  const rowFlip = { duration: reducedMotion ? 0 : 220, easing: easeAppleOut };
   let loading = $state(true);
   let error = $state<string | null>(null);
   let active = $state<HouseholdWithMembers | null>(null);
@@ -22,6 +24,7 @@
   let inviting = $state(false);
   let inviteUrl = $state('');
   let inviteOpen = $state(false);
+  let dangerOpen = $state(false);
 
   const isOwner = $derived(active?.role === 'owner');
   const cycleValid = $derived(cycleDraft !== null && Number.isInteger(cycleDraft) && cycleDraft >= 1 && cycleDraft <= 31);
@@ -240,6 +243,7 @@
             <div
               class="row member-row"
               in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : Math.min(i, 4) * 30, easing: easeAppleOut }}
+              animate:flip={rowFlip}
             >
               {#if m.picture}
                 <img class="avatar member-avatar" src={m.picture} alt="" width="30" height="30" />
@@ -273,6 +277,7 @@
             id="family-invite-panel"
             class="invite-panel"
             in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}
+            out:fade={{ duration: reducedMotion ? 0 : 120, easing: easeAppleOut }}
           >
             {#if inviteUrl}
               <p class="invite-copy">Berlaku 7 hari dan hanya bisa dipakai sekali.</p>
@@ -293,25 +298,40 @@
       </section>
 
       {#if canLeave || isOwner}
-        <details class="danger-zone">
-          <summary>Keluar atau hapus keluarga</summary>
-          <div class="danger-actions">
-            {#if canLeave}
-              <button type="button" class="danger-btn" onclick={leaveFamily}>Keluar dari Keluarga</button>
+        <div class="danger-zone">
+          <button
+            type="button"
+            class="danger-toggle"
+            aria-expanded={dangerOpen}
+            aria-controls="family-danger-actions"
+            onclick={() => (dangerOpen = !dangerOpen)}
+          >
+            Keluar atau hapus keluarga
+          </button>
+          {#if dangerOpen}
+            <div
+              id="family-danger-actions"
+              class="danger-actions"
+              in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}
+              out:fade={{ duration: reducedMotion ? 0 : 120, easing: easeAppleOut }}
+            >
+              {#if canLeave}
+                <button type="button" class="danger-btn" onclick={leaveFamily}>Keluar dari Keluarga</button>
+                {#if isOwner}
+                  <p class="leave-note">
+                    Kepemilikan keluarga akan pindah ke anggota yang paling lama bergabung.
+                  </p>
+                {/if}
+              {/if}
               {#if isOwner}
+                <button type="button" class="danger-btn delete-btn" onclick={deleteFamily}>Hapus Keluarga</button>
                 <p class="leave-note">
-                  Kepemilikan keluarga akan pindah ke anggota yang paling lama bergabung.
+                  Menghapus keluarga menghapus seluruh pos, transaksi, rekening, dan riwayatnya secara permanen.
                 </p>
               {/if}
-            {/if}
-            {#if isOwner}
-              <button type="button" class="danger-btn delete-btn" onclick={deleteFamily}>Hapus Keluarga</button>
-              <p class="leave-note">
-                Menghapus keluarga menghapus seluruh pos, transaksi, rekening, dan riwayatnya secara permanen.
-              </p>
-            {/if}
-          </div>
-        </details>
+            </div>
+          {/if}
+        </div>
       {/if}
     {:else if error}
       <p class="form-error" role="alert">{error}</p>
@@ -420,8 +440,11 @@
   .invite-status { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; color: var(--meta); }
 
   .danger-zone { border-top: 1px solid var(--border-soft); padding-top: 4px; }
-  .danger-zone summary {
-    list-style: none;
+  .danger-toggle {
+    inline-size: 100%;
+    border: 0;
+    background: transparent;
+    font-family: inherit;
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -432,8 +455,7 @@
     font-size: 0.75rem;
     font-weight: 600;
   }
-  .danger-zone summary::-webkit-details-marker { display: none; }
-  .danger-zone summary::after {
+  .danger-toggle::after {
     content: '';
     width: 6px;
     height: 6px;
@@ -441,7 +463,7 @@
     border-bottom: 1.5px solid currentColor;
     transform: rotate(45deg) translateY(-1px);
   }
-  .danger-zone[open] summary::after { transform: rotate(-135deg) translateY(-1px); }
+  .danger-toggle[aria-expanded="true"]::after { transform: rotate(-135deg) translateY(-1px); }
   .danger-actions { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
   .danger-actions .danger-btn { font-size: 0.8125rem; }
   .delete-btn { background: var(--danger); color: var(--accent-on); border-color: transparent; }
@@ -449,6 +471,6 @@
   @media (prefers-reduced-motion: no-preference) {
     .family-name-edit input { transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out); }
     .inline-save, .invite-copy-btn { transition: background-color var(--dur-fast) var(--ease-out); }
-    .danger-zone summary::after { transition: transform var(--dur-fast) var(--ease-out); }
+    .danger-toggle::after { transition: transform var(--dur-fast) var(--ease-out); }
   }
 </style>

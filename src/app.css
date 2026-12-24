@@ -91,6 +91,20 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+  touch-action: pan-x pan-y;
+}
+
+/* App-wide: no text selection, no long-press callout, no pinch zoom.
+   Form controls keep selection so typing and editing still work. */
+html, body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+input, textarea, [contenteditable]:not([contenteditable='false']) {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
 
 /* iOS standalone PWAs rubber-band the document on pull even when the shell
@@ -130,16 +144,9 @@ a:hover { text-decoration: underline; }
 
 button, input, select, textarea { font: inherit; color: inherit; }
 
-/* iOS Safari auto-zooms the page when focusing a form control whose
-   computed font-size is below 16px. Keep controls at 1rem on touch devices.
-   The :not() chain raises specificity above component rules so it wins. */
-@media (hover: none) and (pointer: coarse) {
-  input:not([type='checkbox']):not([type='radio']):not([type='file']),
-  select:not([multiple]):not([size]),
-  textarea:not([readonly]):not([disabled]) {
-    font-size: 1rem;
-  }
-}
+/* Zoom is locked app-wide (meta viewport + touch-action + gesture guard in
+   +layout.svelte), so form controls keep their design font sizes instead of
+   being forced to 1rem to dodge iOS focus auto-zoom. */
 
 button { cursor: pointer; }
 

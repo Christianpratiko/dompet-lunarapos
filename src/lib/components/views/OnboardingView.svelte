@@ -3,6 +3,8 @@
   import { auth } from '$lib/stores/auth.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import logo from '$lib/assets/logo.png';
+  import { fade, fly } from 'svelte/transition';
+  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
 
   let { onLogout, loggingOut = false }: { onLogout: () => void; loggingOut?: boolean } = $props();
 
@@ -14,6 +16,7 @@
   let joining = $state(false);
   let createError = $state<string | null>(null);
   let joinError = $state<string | null>(null);
+  const reducedMotion = prefersReducedMotion();
 
   const displayName = $derived(auth.user?.name?.trim().split(/\s+/)[0] || '');
 
@@ -109,7 +112,12 @@
         </button>
 
         {#if mode === 'create'}
-          <div id="onboarding-create-panel" class="choice-panel">
+          <div
+            id="onboarding-create-panel"
+            class="choice-panel"
+            in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}
+            out:fade={{ duration: reducedMotion ? 0 : 120, easing: easeAppleOut }}
+          >
             <form class="onboarding-form" onsubmit={createFamily}>
               <div class="field-group">
                 <label class="field-label" for="onboarding-family-name">Nama Keluarga</label>
@@ -174,7 +182,12 @@
         </button>
 
         {#if mode === 'join'}
-          <div id="onboarding-join-panel" class="choice-panel">
+          <div
+            id="onboarding-join-panel"
+            class="choice-panel"
+            in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}
+            out:fade={{ duration: reducedMotion ? 0 : 120, easing: easeAppleOut }}
+          >
             <form class="onboarding-form" onsubmit={joinFamily}>
               <div class="field-group">
                 <label class="field-label" for="onboarding-invite">Tautan / Kode Undangan</label>
@@ -437,10 +450,6 @@
     from { opacity: 0; transform: translateY(8px); }
     to { opacity: 1; transform: none; }
   }
-  @keyframes panel-enter {
-    from { opacity: 0; transform: translateY(4px); }
-    to { opacity: 1; transform: none; }
-  }
   @keyframes mark-pop {
     from { opacity: 0; transform: scale(0.6); }
     to { opacity: 1; transform: none; }
@@ -461,7 +470,6 @@
     .lead { animation-delay: 90ms; }
     .choices { animation-delay: 120ms; }
     .account { animation-delay: 180ms; }
-    .choice-panel { animation: panel-enter var(--dur-fast) var(--ease-out) both; }
     .choice-mark svg { animation: mark-pop var(--dur-fast) var(--ease-out) both; }
   }
 </style>

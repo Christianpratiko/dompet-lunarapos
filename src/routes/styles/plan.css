@@ -145,3 +145,10 @@
   .plan-empty-actions .ghost-pill { flex: 1 1 auto; }
   .export-row { align-items: center; gap: 10px; }
   .export-btn { flex: none; padding: 8px 12px; font-size: 0.75rem; }
+  @media (prefers-reduced-motion: no-preference) {
+    .row.ping { animation: row-ping var(--dur-med) var(--ease-out); }
+  }
+  @keyframes row-ping {
+    0% { transform: translateY(-2px); }
+    100% { transform: translateY(0); }
+  }

@@ -20,7 +20,8 @@
   .check svg path { stroke-dasharray: 1; }
   .check.checked { background: var(--success); border-color: var(--success); color: #fff; }
   .check:disabled { opacity: 0.55; cursor: default; }
-  .check .spinner { width: 12px; height: 12px; flex: none; border-width: 1.6px; color: var(--accent); }
+  .check .spinner { width: 12px; height: 12px; flex: none; border-width: 1.6px; color: var(--fg); }
+  .check.checked .spinner { color: #fff; }
 
   .var-row {
     width: 100%;
