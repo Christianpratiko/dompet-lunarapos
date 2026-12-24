@@ -10,6 +10,7 @@ import type {
   HistoryTransaction,
   RecentTransaction,
   Transaction,
+  TrendMonth,
   TxPatch
 } from './types';
 import { trackRequest } from './stores/network.svelte';
@@ -25,6 +26,7 @@ interface StateResponse {
   categories: Category[];
   transactions: Transaction[];
   recent: RecentTransaction[];
+  trend: TrendMonth[];
 }
 
 /** Maps a non-ok response to the user-facing Error shared by req and downloadExport. */

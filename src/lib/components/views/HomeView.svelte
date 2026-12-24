@@ -5,8 +5,9 @@
   import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
   import { setFixedActual } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
-  import { categoryActual, budgetStatus, categoryProgress, dailyPacing } from '$lib/budget';
+  import { categoryActual, budgetStatus, categoryProgress, dailyPacing, trendInsight } from '$lib/budget';
   import type { PlanSummary } from '$lib/budget';
+  import TrendCard from '$lib/components/TrendCard.svelte';
   import { formatNumber, todayISO, currentPeriod } from '$lib/money';
   import type { BudgetState, Category } from '$lib/types';
 
@@ -42,6 +43,7 @@
 
   const usageStatus = $derived(budgetStatus(summary.totalPlanned, summary.totalActual));
   const pacing = $derived(dailyPacing(data, todayISO()));
+  const trend = $derived(trendInsight(data));
 
   const cycleDay = $derived(data.household?.cycleStartDay ?? 1);
   const allocationBadge = $derived.by(() => {
@@ -120,16 +122,35 @@
     </div>
   </div>
 
-  {#if pacing && pacing.perDay >= 0}
+  {#if pacing}
     <div class="pace-strip" in:fly={{ y: 6, opacity: 0, ...sectionMotion }}>
       <div class="pace-copy">
-        <span class="pace-label">Sisa aman per hari</span>
-        <span class="pace-meta tnum">{pacing.daysLeft} hari lagi · sisa {formatNumber(pacing.remaining)}</span>
+        <span class="pace-label">
+          {pacing.remaining < 0 ? 'Anggaran harian terlampaui' : 'Sisa aman per hari'}
+        </span>
+        <span class="pace-meta tnum">
+          {#if pacing.remaining < 0}
+            {pacing.daysLeft} hari lagi · lewat {formatNumber(Math.abs(pacing.remaining))}
+          {:else}
+            {pacing.daysLeft} hari lagi · sisa {formatNumber(pacing.remaining)}
+          {/if}
+        </span>
+        <span class="pace-meta tnum">
+          {pacing.daysElapsed} hari berjalan · rata-rata {formatNumber(Math.round(pacing.spentPerDay))}/hari · proyeksi {formatNumber(pacing.projected)} (<span class:red={pacing.projectedStatus.status === 'over'} class:amber={pacing.projectedStatus.status === 'tight'}>{pacing.projectedStatus.label}</span>)
+        </span>
       </div>
       <div class="pace-right">
-        <span class="pace-value tnum">Rp <AnimatedNumber animateOnMount value={pacing.perDay} /></span>
+        {#if pacing.remaining < 0}
+          <span class="pace-value tnum red">Rp {formatNumber(Math.abs(pacing.perDay))}</span>
+        {:else}
+          <span class="pace-value tnum">Rp <AnimatedNumber animateOnMount value={pacing.perDay} /></span>
+        {/if}
       </div>
     </div>
+  {/if}
+
+  {#if trend.periods.length >= 2 && (trend.average !== null || data.trend.some((m) => m.total > 0))}
+    <TrendCard insight={trend} />
   {/if}
 
   <div class="segmented" role="group" aria-label="Filter pengeluaran">

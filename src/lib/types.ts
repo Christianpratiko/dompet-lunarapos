@@ -90,6 +90,19 @@ export interface RecentTransaction {
   note: string;
 }
 
+export interface TrendCategory {
+  name: string;
+  amount: number;
+}
+
+export interface TrendMonth {
+  month: string;
+  total: number;
+  fixed: number;
+  variable: number;
+  byCategory: TrendCategory[];
+}
+
 export interface BudgetState {
   month: string;
   household: HouseholdRef | null;
@@ -99,6 +112,7 @@ export interface BudgetState {
   categories: Category[];
   transactions: Transaction[];
   recent: RecentTransaction[];
+  trend: TrendMonth[];
 }
 
 export interface User {

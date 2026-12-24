@@ -146,3 +146,35 @@
   .pace-meta { font-size: 0.6875rem; color: var(--meta); }
   .pace-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; flex: none; }
   .pace-value { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.02em; color: var(--fg); line-height: 1.2; }
+  .pace-meta .amber { color: var(--warning); font-weight: 500; }
+
+  /* ---- 4-month trend card ---- */
+  .trend-card {
+    background: var(--bg);
+    border: 1px solid color-mix(in srgb, var(--fg) 4%, transparent);
+    border-radius: var(--radius-lg);
+    padding: 0.875rem 1rem;
+    box-shadow: var(--elev-card);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .trend-title { font-size: 0.6875rem; font-weight: 600; color: var(--meta); letter-spacing: 0.02em; }
+  .trend-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+    height: 3.5rem;
+  }
+  .trend-col { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 0; }
+  .trend-bar {
+    width: 100%;
+    min-height: 0.125rem;
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    background: color-mix(in srgb, var(--fg) 12%, transparent);
+  }
+  .trend-bar.current { background: var(--accent); }
+  .trend-labels { display: flex; gap: 0.5rem; }
+  .trend-label { flex: 1; text-align: center; font-size: 0.6875rem; color: var(--meta); }
+  .trend-label.current { color: var(--fg); font-weight: 600; }
+  .trend-summary { margin: 0; font-size: 0.75rem; color: var(--meta); line-height: 1.4; }

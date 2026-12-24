@@ -18,7 +18,8 @@ const emptyState = (month: string): BudgetState => ({
   accounts: [],
   categories: [],
   transactions: [],
-  recent: []
+  recent: [],
+  trend: []
 });
 
 export const budget = $state<{
@@ -51,7 +52,8 @@ export async function load(month = budget.state.month): Promise<boolean> {
       accounts: data.accounts,
       categories: data.categories,
       transactions: data.transactions,
-      recent: data.recent ?? []
+      recent: data.recent ?? [],
+      trend: data.trend ?? []
     });
     budget.loaded = true;
     budget.error = null;

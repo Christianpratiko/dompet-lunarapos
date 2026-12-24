@@ -3,6 +3,13 @@ import { money, normalizeMonth, monthStart, periodRange, validMonth, toTx } from
 import { requireUser } from '../auth.mjs';
 import { ensureUserHousehold } from '../households.mjs';
 
+/** Shifts a YYYY-MM budget period key by whole months. */
+function shiftMonthKey(month, delta) {
+  const [y, m] = month.split('-').map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
 export function stateRouter(pool) {
   const r = Router();
   const requireUserCtx = requireUser(pool);
@@ -32,12 +39,17 @@ export function stateRouter(pool) {
           accounts: [],
           categories: [],
           transactions: [],
-          recent: []
+          recent: [],
+          trend: []
         });
       }
       const { start, end } = periodRange(month, household.cycleStartDay);
       const budgetMonthKey = monthStart(month);
       const householdId = household.id;
+      const priorPeriods = [-3, -2, -1].map((delta) => {
+        const period = shiftMonthKey(month, delta);
+        return { period, ...periodRange(period, household.cycleStartDay) };
+      });
       const [
         { rows: accounts },
         { rows: cats },
@@ -45,7 +57,8 @@ export function stateRouter(pool) {
         { rows: planned },
         { rows: allocations },
         { rows: defaultAccount },
-        { rows: recentRows }
+        { rows: recentRows },
+        { rows: trendRows }
       ] = await Promise.all([
         // Month balance only: each month starts from zero, nothing carries over.
         // One pass over the period's transactions, grouped per account, instead
@@ -129,8 +142,48 @@ export function stateRouter(pool) {
            order by occurred_on desc, updated_at desc
            limit 5`,
           [householdId]
+        ),
+        // Spending per prior budget period, grouped by category (uncategorized rows kept).
+        pool.query(
+          `with periods as (
+             select * from unnest($2::text[], $3::date[], $4::date[]) as p(period, start_on, end_on)
+           )
+           select p.period, c.group_kind, c.id as category_id, c.name as category_name, sum(t.amount) as total
+           from periods p
+           join transactions t on t.household_id = $1 and t.deleted_at is null
+             and t.occurred_on >= p.start_on and t.occurred_on < p.end_on
+           left join categories c on c.id = t.category_id and c.household_id = $1
+           group by p.period, c.group_kind, c.id, c.name`,
+          [
+            householdId,
+            priorPeriods.map((p) => p.period),
+            priorPeriods.map((p) => p.start),
+            priorPeriods.map((p) => p.end)
+          ]
         )
       ]);
+
+      const trendByPeriod = new Map(priorPeriods.map((p) => [p.period, []]));
+      for (const row of trendRows) {
+        const list = trendByPeriod.get(row.period);
+        if (list) list.push(row);
+      }
+      const trend = priorPeriods.map(({ period }) => {
+        const rows = trendByPeriod.get(period) ?? [];
+        let total = 0;
+        let fixed = 0;
+        const byName = new Map();
+        for (const row of rows) {
+          const amount = money(row.total);
+          total += amount;
+          if (row.group_kind === 'fixed') fixed += amount;
+          if (row.category_name) byName.set(row.category_name, (byName.get(row.category_name) ?? 0) + amount);
+        }
+        const byCategory = [...byName.entries()]
+          .map(([name, amount]) => ({ name, amount }))
+          .sort((a, b) => b.amount - a.amount);
+        return { month: period, total, fixed, variable: total - fixed, byCategory };
+      });
 
       const plannedByCat = new Map(planned.map((p) => [p.category_id, money(p.planned)]));
       const allocationByAccount = new Map(allocations.map((a) => [a.account_id, money(a.allocation)]));
@@ -160,7 +213,8 @@ export function stateRouter(pool) {
           accountId: r.account_id,
           amount: money(r.amount),
           note: r.note ?? ''
-        }))
+        })),
+        trend
       });
     } catch (e) {
       next(e);
