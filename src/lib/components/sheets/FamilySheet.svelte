@@ -31,6 +31,10 @@
   let dangerOpen = $state(false);
 
   const isOwner = $derived(active?.role === 'owner');
+  const inviteCode = $derived.by(() => {
+    const match = /\/invite\/([^/?#]+)/.exec(inviteUrl);
+    return match ? decodeURIComponent(match[1]) : '';
+  });
   const roleLabel = (role: HouseholdRole): string =>
     role === 'owner' ? 'Pemilik' : role === 'viewer' ? 'Hanya lihat' : 'Penyunting';
   const cycleValid = $derived(cycleDraft !== null && Number.isInteger(cycleDraft) && cycleDraft >= 1 && cycleDraft <= 31);
@@ -140,6 +144,16 @@
       showToast('Tautan undangan disalin');
     } catch {
       showToast('Salin tautan secara manual');
+    }
+  }
+
+  async function copyInviteCode() {
+    if (!inviteCode) return;
+    try {
+      await navigator.clipboard.writeText(inviteCode);
+      showToast('Kode undangan disalin');
+    } catch {
+      showToast('Salin kode secara manual');
     }
   }
 
@@ -338,8 +352,12 @@
             {#if inviteUrl}
               <p class="invite-copy">Untuk {roleLabel(inviteUrlRole)} · berlaku 7 hari dan hanya bisa dipakai sekali.</p>
               <div class="invite-link-row">
+                <p class="invite-code">{inviteCode}</p>
+                <button type="button" class="invite-copy-btn" onclick={copyInviteCode}>Salin Kode</button>
+              </div>
+              <div class="invite-link-row">
                 <p class="invite-url">{inviteUrl}</p>
-                <button type="button" class="invite-copy-btn" onclick={copyInvite}>Salin</button>
+                <button type="button" class="invite-copy-btn" onclick={copyInvite}>Salin Tautan</button>
               </div>
               <button type="button" class="invite-renew" onclick={makeInvite} disabled={inviting}>
                 {inviting ? 'Membuat…' : 'Buat tautan baru'}
@@ -496,6 +514,22 @@
   }
   .invite-copy { font-size: 0.75rem; color: var(--meta); line-height: 1.45; }
   .invite-link-row { display: flex; align-items: center; gap: 8px; }
+  .invite-code {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--surface-warm);
+    border: 1px solid var(--border-soft);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    line-height: 1.4;
+    color: var(--fg);
+    user-select: all;
+  }
   .invite-url {
     flex: 1;
     min-width: 0;

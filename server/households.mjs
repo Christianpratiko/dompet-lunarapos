@@ -6,6 +6,25 @@ import { publish } from './events.mjs';
 
 const DEFAULT_ACCOUNT = 'Tunai';
 
+// Unambiguous uppercase alphabet for short invite codes (no 0/O, 1/I/L).
+const INVITE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const INVITE_CODE_LENGTH = 10;
+
+/** 10-char code from 32 uniform symbols (~50 bits): short enough to type, hard to guess. */
+function makeInviteToken() {
+  const bytes = randomBytes(INVITE_CODE_LENGTH);
+  let code = '';
+  for (const b of bytes) code += INVITE_ALPHABET[b % INVITE_ALPHABET.length];
+  return code;
+}
+
+/** All spellings accepted for a code: raw, trimmed/no separators, uppercase. */
+function inviteTokenCandidates(raw) {
+  const exact = String(raw ?? '');
+  const cleaned = exact.trim().replace(/[\s-]+/g, '');
+  return [...new Set([exact, cleaned, cleaned.toUpperCase()].filter(Boolean))];
+}
+
 const SAMPLE_ACCOUNTS = [
   { name: 'Bank', kind: 'bank', color: 'blue' },
   { name: 'E-wallet', kind: 'ewallet', color: 'teal' },
@@ -558,13 +577,22 @@ export function householdsRouter(pool) {
         return res.status(400).json({ error: 'invalid_role' });
       }
 
-      const token = randomBytes(24).toString('base64url');
-      const { rows: [invite] } = await pool.query(
-        `insert into household_invites (token, household_id, created_by, expires_at, role)
-         values ($1, $2, $3, now() + interval '7 days', $4)
-         returning token, expires_at, role`,
-        [token, req.params.id, req.user.id, inviteRole]
-      );
+      let invite;
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const token = makeInviteToken();
+        try {
+          ({ rows: [invite] } = await pool.query(
+            `insert into household_invites (token, household_id, created_by, expires_at, role)
+             values ($1, $2, $3, now() + interval '7 days', $4)
+             returning token, expires_at, role`,
+            [token, req.params.id, req.user.id, inviteRole]
+          ));
+          break;
+        } catch (e) {
+          if (e.code !== '23505') throw e;
+        }
+      }
+      if (!invite) return res.status(500).json({ error: 'invite_conflict' });
       res.status(201).json({
         token: invite.token,
         path: `/invite/${invite.token}`,
@@ -580,11 +608,13 @@ export function householdsRouter(pool) {
   /** Public preview of an invite link before accepting it. */
   r.get('/invites/:token', async (req, res, next) => {
     try {
+      const candidates = inviteTokenCandidates(req.params.token);
       const { rows: [invite] } = await pool.query(
         `select i.token, i.expires_at, i.accepted_at, h.name as household_name
          from household_invites i join households h on h.id = i.household_id
-         where i.token = $1`,
-        [req.params.token]
+         where i.token = any($1::text[])
+         limit 1`,
+        [candidates]
       );
       if (!invite) return res.json({ valid: false, reason: 'not_found' });
       if (invite.accepted_at) {
@@ -604,12 +634,13 @@ export function householdsRouter(pool) {
     const client = await pool.connect();
     try {
       await client.query('begin');
+      const candidates = inviteTokenCandidates(req.params.token);
       const { rows: [invite] } = await client.query(
         `select i.token, i.household_id, i.expires_at, i.accepted_at, i.role, h.name, h.cycle_start_day
          from household_invites i join households h on h.id = i.household_id
-         where i.token = $1
+         where i.token = any($1::text[])
          for update of i`,
-        [req.params.token]
+        [candidates]
       );
       if (!invite) {
         await client.query('rollback');

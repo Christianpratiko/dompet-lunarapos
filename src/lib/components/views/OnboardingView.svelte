@@ -48,6 +48,8 @@
     if (!trimmed) return null;
     const pathMatch = trimmed.match(/(?:^|\/)invite\/([^/?#\s]+)/);
     if (pathMatch) return decodeURIComponent(pathMatch[1]);
+    const compact = trimmed.replace(/[\s-]+/g, '');
+    if (/^[A-Za-z0-9_]{8,16}$/.test(compact)) return compact.toUpperCase();
     if (/^[A-Za-z0-9_-]{8,}$/.test(trimmed)) return trimmed;
     return null;
   }
@@ -195,7 +197,7 @@
                   id="onboarding-invite"
                   class="field"
                   type="text"
-                  placeholder="https://…/invite/…"
+                  placeholder="Kode undangan atau https://…/invite/…"
                   autocomplete="off"
                   bind:value={inviteInput}
                   disabled={joining}
@@ -205,7 +207,7 @@
                 {#if joinError}
                   <p id="onboarding-join-error" class="field-error" role="alert">{joinError}</p>
                 {:else}
-                  <p id="onboarding-join-hint" class="field-hint">Tempel tautan undangan lengkap atau kode undangan.</p>
+                  <p id="onboarding-join-hint" class="field-hint">Tempel tautan undangan lengkap atau ketik kode undangan.</p>
                 {/if}
               </div>
               <button type="submit" class="btn btn-primary btn-pill submit" disabled={joining || !inviteInput.trim()}>

@@ -65,8 +65,9 @@ mengizinkan membuat keluarga lain atau menerima undangan keluarga lain;
 pengguna harus keluar dulu. Dari tab **Rencana → Keluarga → Kelola**, pemilik
 bisa mengganti nama/periode keluarga, mengubah peran anggota, mengeluarkan
 anggota, menghapus keluarga (menghapus seluruh data dan mengeluarkan semua
-anggota), dan membuat tautan undangan (berlaku 7 hari, sekali pakai, role
-`editor` atau `viewer`). Semua anggota bisa keluar dari keluarga; jika pemilik
+anggota), dan membuat undangan berupa kode 10 karakter yang mudah diketik
+(berlaku 7 hari, sekali pakai, role `editor` atau `viewer`; tautan
+`/invite/<kode>` juga tetap bisa dibagikan). Semua anggota bisa keluar dari keluarga; jika pemilik
 keluar dan masih ada anggota lain, kepemilikan pindah otomatis ke anggota yang
 paling lama bergabung; pemilik tunggal tidak bisa keluar tetapi bisa menghapus
 keluarganya. Setelah keluar atau menghapus keluarga, pengguna kembali ke layar
