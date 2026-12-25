@@ -3,7 +3,8 @@
   import { fade, fly } from 'svelte/transition';
   import { flip } from 'svelte/animate';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
   import { api } from '$lib/api';
   import { deleteHousehold, leaveHousehold, renameHousehold, setHouseholdCycleStartDay } from '$lib/stores/budget.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
@@ -12,8 +13,8 @@
 
   let { onClose, onActiveChanged }: { onClose: () => void; onActiveChanged: () => void } = $props();
 
-  const reducedMotion = prefersReducedMotion();
-  const rowFlip = { duration: reducedMotion ? 0 : 220, easing: easeAppleOut };
+  const reducedMotion = $derived(motionPrefs.reduced);
+  const rowFlip = $derived({ duration: reducedMotion ? 0 : DUR.med, easing: easeAppleOut });
   let loading = $state(true);
   let error = $state<string | null>(null);
   let active = $state<HouseholdWithMembers | null>(null);
@@ -113,7 +114,7 @@
       await navigator.clipboard.writeText(inviteUrl);
       showToast('Tautan undangan disalin');
     } catch {
-      showToast('Salin manual dari tautan yang tampil');
+      showToast('Salin tautan secara manual');
     }
   }
 
@@ -142,7 +143,7 @@
         : `Anda akan keluar dari ${current.name} dan tidak lagi bisa melihat datanya.`,
       async () => {
         await leaveHousehold(current.id);
-        showToast(`Keluar dari ${current.name}`);
+        showToast('Keluar dari keluarga');
         onActiveChanged();
         onClose();
       },
@@ -158,7 +159,7 @@
       `Keluarga "${current.name}" beserta seluruh pos, transaksi, rekening, dan riwayatnya akan dihapus permanen. Semua anggota akan keluar dan harus membuat atau bergabung ke keluarga lain.`,
       async () => {
         await deleteHousehold(current.id);
-        showToast(`Keluarga "${current.name}" dihapus`);
+        showToast('Keluarga dihapus');
         onActiveChanged();
         onClose();
       },
@@ -242,7 +243,7 @@
           {#each active.members as m, i (m.id)}
             <div
               class="row member-row"
-              in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : Math.min(i, 4) * 30, easing: easeAppleOut }}
+              in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : Math.min(i, 4) * STAGGER_MS, easing: easeAppleOut }}
               animate:flip={rowFlip}
             >
               {#if m.picture}
@@ -276,8 +277,8 @@
           <div
             id="family-invite-panel"
             class="invite-panel"
-            in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}
-            out:fade={{ duration: reducedMotion ? 0 : 120, easing: easeAppleOut }}
+            in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, easing: easeAppleOut }}
+            out:fade={{ duration: reducedMotion ? 0 : DUR.fast, easing: easeAppleOut }}
           >
             {#if inviteUrl}
               <p class="invite-copy">Berlaku 7 hari dan hanya bisa dipakai sekali.</p>
@@ -312,8 +313,8 @@
             <div
               id="family-danger-actions"
               class="danger-actions"
-              in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}
-              out:fade={{ duration: reducedMotion ? 0 : 120, easing: easeAppleOut }}
+              in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, easing: easeAppleOut }}
+              out:fade={{ duration: reducedMotion ? 0 : DUR.fast, easing: easeAppleOut }}
             >
               {#if canLeave}
                 <button type="button" class="danger-btn" onclick={leaveFamily}>Keluar dari Keluarga</button>

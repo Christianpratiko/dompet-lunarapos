@@ -1,9 +1,11 @@
 <script lang="ts">
   import { fly } from 'svelte/transition';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
 
   let {
     monthText,
+    monthDir = 'next',
     isCurrentMonth = true,
     busy = false,
     aiOpen = false,
@@ -15,6 +17,7 @@
     onPickMonth
   }: {
     monthText: string;
+    monthDir?: 'next' | 'prev';
     isCurrentMonth?: boolean;
     busy?: boolean;
     aiOpen?: boolean;
@@ -26,8 +29,13 @@
     onPickMonth: () => void;
   } = $props();
 
-  const reducedMotion = prefersReducedMotion();
-  const monthMotion = { duration: reducedMotion ? 0 : 150, easing: easeAppleOut };
+  const monthMotion = $derived({
+    x: monthDir === 'next' ? 6 : -6,
+    y: 0,
+    opacity: 0,
+    duration: motionPrefs.reduced ? 0 : DUR.fast,
+    easing: easeAppleOut
+  });
 </script>
 
 <header class="topbar">
@@ -64,7 +72,7 @@
         disabled={busy}
       >
         {#key monthText}
-          <span in:fly={{ y: 2.5, opacity: 0, ...monthMotion }}>{monthText}</span>
+          <span in:fly={monthMotion}>{monthText}</span>
         {/key}
         <svg viewBox="0 0 24 24"><path d="M19 9l-7 7-7-7" /></svg>
       </button>

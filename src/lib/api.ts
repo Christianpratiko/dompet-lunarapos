@@ -22,6 +22,8 @@ interface StateResponse {
   household: HouseholdRef | null;
   /** The signed-in user's preferred account for new transactions, if any. */
   defaultAccountId: string | null;
+  /** True once any account allocation this month was set manually. */
+  allocationManual?: boolean;
   accounts: Account[];
   categories: Category[];
   transactions: Transaction[];
@@ -40,22 +42,22 @@ async function errorFromResponse(res: Response): Promise<Error> {
   }
   if (res.status === 401) return new Error('Sesi berakhir. Silakan masuk lagi.');
   if (code === 'already_in_household') {
-    return new Error('Anda sudah tergabung di satu keluarga. Keluar dulu untuk bergabung ke keluarga lain.');
+    return new Error('Sudah tergabung di keluarga lain.');
   }
-  if (code === 'cannot_leave_only_member') return new Error('Pemilik tunggal tidak bisa keluar dari keluarga.');
-  if (code === 'owner_only') return new Error('Hanya pemilik keluarga yang bisa melakukan ini.');
+  if (code === 'cannot_leave_only_member') return new Error('Pemilik tunggal tidak bisa keluar.');
+  if (code === 'owner_only') return new Error('Hanya pemilik yang bisa melakukan ini.');
   if (code === 'invite_used') return new Error('Undangan ini sudah pernah dipakai.');
   if (code === 'invite_expired') return new Error('Undangan sudah kedaluwarsa.');
   if (code === 'invite_not_found') return new Error('Undangan tidak ditemukan.');
-  if (code === 'no_household') return new Error('Buat atau gabung keluarga terlebih dahulu.');
-  if (code === 'ai_not_configured') return new Error('Fitur AI belum dikonfigurasi di server.');
+  if (code === 'no_household') return new Error('Buat atau gabung keluarga dulu.');
+  if (code === 'ai_not_configured') return new Error('Fitur AI belum dikonfigurasi.');
   if (code === 'ai_failed') return new Error('Gagal menganalisis. Coba lagi.');
-  if (code === 'ocr_failed') return new Error('Layanan OCR sedang bermasalah. Coba lagi.');
-  if (code === 'ocr_empty') return new Error('Teks struk tidak terbaca. Coba foto ulang dengan lebih jelas.');
-  if (code === 'no_categories') return new Error('Buat pos anggaran di Rencana dulu sebelum memakai AI.');
-  if (code === 'rate_limited' || res.status === 429) return new Error('Terlalu banyak permintaan AI. Coba lagi sebentar lagi.');
-  if (code === 'invalid_image') return new Error('Gambar tidak valid. Gunakan foto JPG, PNG, atau WebP.');
-  if (code === 'invalid_text') return new Error('Teks kosong. Tempel struk, pesan, atau catatan pengeluaran.');
+  if (code === 'ocr_failed') return new Error('Layanan OCR bermasalah. Coba lagi.');
+  if (code === 'ocr_empty') return new Error('Struk tidak terbaca. Coba foto ulang.');
+  if (code === 'no_categories') return new Error('Buat pos di Rencana dulu.');
+  if (code === 'rate_limited' || res.status === 429) return new Error('Terlalu banyak permintaan. Coba lagi nanti.');
+  if (code === 'invalid_image') return new Error('Gunakan foto JPG, PNG, atau WebP.');
+  if (code === 'invalid_text') return new Error('Teks kosong. Tempel struk atau catatan.');
   if (code === 'empty_state') return new Error('Belum ada data anggaran untuk bulan ini.');
   if (code === 'invalid_plan') return new Error('Rencana dari AI tidak valid. Coba lagi.');
   if (code === 'image_too_large' || res.status === 413) return new Error('Ukuran gambar terlalu besar.');
@@ -63,10 +65,10 @@ async function errorFromResponse(res: Response): Promise<Error> {
   if (code === 'invalid_date') return new Error('Tanggal tidak valid.');
   if (code === 'invalid_format') return new Error('Format tidak valid.');
   if (code === 'invalid_id') return new Error('ID tidak valid.');
-  if (code === 'income_category') return new Error('Kategori pemasukan tidak bisa dipakai untuk transaksi.');
+  if (code === 'income_category') return new Error('Kategori pemasukan tidak bisa dipakai.');
   if (code === 'transaction_deleted') return new Error('Transaksi ini sudah dihapus.');
   if (code === 'actual_below_recorded') {
-    return new Error('Total terbayar tidak boleh lebih kecil dari pembayaran yang sudah dicatat.');
+    return new Error('Tidak boleh kurang dari pembayaran tercatat.');
   }
   if (res.status === 404) return new Error('Data tidak ditemukan.');
   if (res.status >= 500) return new Error('Server sedang bermasalah. Coba lagi.');
@@ -172,8 +174,8 @@ export const api = {
     }),
 
   households: () => req<{ activeId: string | null; households: HouseholdWithMembers[] }>('/api/households'),
-  createHousehold: (name: string, starterPlan = false) =>
-    req<HouseholdRef>('/api/households', { method: 'POST', body: JSON.stringify({ name, starterPlan }) }),
+  createHousehold: (name: string, sampleData = false) =>
+    req<HouseholdRef>('/api/households', { method: 'POST', body: JSON.stringify({ name, sampleData }) }),
   renameHousehold: (id: string, name: string) =>
     req<{ ok: boolean; name: string }>(`/api/households/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
   setHouseholdCycle: (id: string, cycleStartDay: number) =>

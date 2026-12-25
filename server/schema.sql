@@ -108,6 +108,11 @@ create table if not exists transactions (
   deleted_at timestamptz
 );
 alter table transactions add column if not exists household_id uuid references households(id) on delete cascade;
+alter table transactions add column if not exists created_by uuid references users(id) on delete set null;
+alter table transactions add column if not exists edited_by uuid references users(id) on delete set null;
+alter table transactions add column if not exists deleted_by uuid references users(id) on delete set null;
+alter table transactions add column if not exists created_at timestamptz not null default now();
+alter table transactions add column if not exists edited_at timestamptz;
 
 -- Accounts are the monthly envelopes (kantong was retired): a per-month
 -- allocation for each account, like budget_lines for categories.
@@ -120,6 +125,9 @@ create table if not exists account_budgets (
   unique (account_id, budget_month_id)
 );
 create index if not exists account_budgets_household_idx on account_budgets(household_id);
+-- True once the user explicitly sets this account's allocation for the month;
+-- until then the default account follows the month's planned income.
+alter table account_budgets add column if not exists manual boolean not null default false;
 
 -- One-time backfill for databases created by the old single-household schema.
 do $$
@@ -231,6 +239,7 @@ create unique index if not exists transactions_household_client_key on transacti
 create index if not exists accounts_household_idx on accounts(household_id);
 create index if not exists categories_household_idx on categories(household_id);
 create index if not exists transactions_household_month_idx on transactions(household_id, occurred_on desc);
+create index if not exists transactions_created_by_idx on transactions(created_by) where created_by is not null;
 create index if not exists transactions_account_idx on transactions(account_id);
 create index if not exists transactions_category_idx on transactions(category_id);
 create index if not exists budget_lines_category_idx on budget_lines(category_id);
@@ -324,8 +333,7 @@ alter table categories add constraint categories_group_kind_check
   check (group_kind in ('income','fixed','variable'));
 
 -- Unused columns: currency was always IDR, opening_balance was never part of
--- the month balance, and created_by was never read.
+-- the month balance, and households.created_by was never read.
 alter table households drop column if exists currency;
 alter table households drop column if exists created_by;
-alter table transactions drop column if exists created_by;
 alter table accounts drop column if exists opening_balance;

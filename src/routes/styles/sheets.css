@@ -167,8 +167,6 @@
   }
   .form-row input::placeholder { color: color-mix(in srgb, var(--meta) 60%, transparent); }
   .form-row select { color: var(--accent); font-weight: 500; }
-  .form-row.category-row { flex-direction: column; align-items: stretch; gap: 8px; }
-  .category-row select { max-width: none; width: 100%; }
 
   .form-row.color-row { flex-direction: column; align-items: stretch; gap: 10px; }
   .color-row-label { font-size: 0.875rem; color: var(--fg); }
@@ -419,18 +417,6 @@
   }
 
   .head-spacer { font-size: 0.875rem; visibility: hidden; }
-  .sheet-loading {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    min-height: 140px;
-    padding: 24px;
-    font-size: 0.8125rem;
-    color: var(--muted);
-  }
-  .sheet-loading .spinner { color: var(--accent); }
   .install-panel {
     display: flex;
     align-items: center;

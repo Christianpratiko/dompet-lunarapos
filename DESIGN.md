@@ -8,10 +8,16 @@ system, adapted for a household budgeting PWA.
 - **Implementation:** every token lives in `src/app.css`. Components consume
   tokens; they never hardcode raw values.
 - **Motion:** one curve, three durations: `--ease-out`
-  `cubic-bezier(0.22, 1, 0.36, 1)` with `--dur-fast` 150ms (press),
-  `--dur-med` 240ms (sheet enter/exit), `--dur-slow` 300ms (bar fills).
-  Animate only `transform` and `opacity`; these micro-interactions are
-  disabled under `prefers-reduced-motion: reduce`.
+  `cubic-bezier(0.22, 1, 0.36, 1)` with `--dur-fast` 150ms (press, exits),
+  `--dur-med` 240ms (sheet/row enter, flip, spatial transitions),
+  `--dur-slow` 300ms (bar fills, count-up), plus `--stagger` 30ms for
+  in-place list updates (never on tab entry). Animate only `transform` and
+  `opacity`. Tab switches animate only the content pane (`app-view`) in the
+  direction of travel; header and dock stay fixed. Opening the account edit
+  sheet morphs the active card into the sheet. New transactions flash once
+  (`new-row`); count-up plays once per surface per session. Motion reacts to
+  OS `prefers-reduced-motion` changes live and disables animation when
+  reduced.
 - **Platform baseline:** follow
   [Modern Web Guidance](https://github.com/googlechrome/modern-web-guidance):
   `rem` font sizes, container-relative fluid type with `clamp()` + `cqi`,

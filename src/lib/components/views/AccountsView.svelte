@@ -1,14 +1,18 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import { fade, fly } from 'svelte/transition';
   import { flip } from 'svelte/animate';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
-  import { removeTransaction, restoreTransaction, setDefaultAccount } from '$lib/stores/budget.svelte';
+  import { DUR, STAGGER_MS, easeAppleOut, takeMountIntro } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
+  import { recentTxIds, removeTransaction, restoreTransaction, setDefaultAccount } from '$lib/stores/budget.svelte';
     import { showToast } from '$lib/stores/toast.svelte';
+  import { auth } from '$lib/stores/auth.svelte';
+  import { api } from '$lib/api';
   import { accountStats, budgetStatus, accountTransactions } from '$lib/budget';
-  import { formatNumber, shortDate } from '$lib/money';
+  import { formatNumber, shortDate, txActors } from '$lib/money';
   import { goto } from '$app/navigation';
-  import type { BudgetState, Transaction } from '$lib/types';
+  import type { BudgetState, HouseholdMember, Transaction } from '$lib/types';
 
   let {
     data,
@@ -35,10 +39,45 @@
   const isDefault = $derived(!!activeAccount && activeAccount.id === data.defaultAccountId);
   let savingDefault = $state(false);
 
-  const reducedMotion = prefersReducedMotion();
-  const rowIn = { duration: reducedMotion ? 0 : 200, easing: easeAppleOut };
-  const rowOut = { duration: reducedMotion ? 0 : 150, easing: easeAppleOut };
-  const rowFlip = { duration: reducedMotion ? 0 : 220, easing: easeAppleOut };
+  let members = $state<HouseholdMember[] | null>(null);
+  $effect(() => {
+    let cancelled = false;
+    void api
+      .households()
+      .then((res) => {
+        if (cancelled) return;
+        const active = res.households.find((h) => h.id === res.activeId) ?? res.households[0];
+        members = active?.members ?? [];
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  function actorName(tx: Transaction): string {
+    const actor = txActors(tx, members, auth.user?.id ?? null).created;
+    if (!actor) return '';
+    return actor.you ? 'Anda' : actor.name;
+  }
+
+  const intro = takeMountIntro('accounts');
+  let mounted = $state(false);
+  onMount(() => {
+    mounted = true;
+  });
+  const sectionIn = $derived({
+    y: 4,
+    opacity: 0,
+    duration: motionPrefs.reduced ? 0 : mounted ? DUR.med : 0,
+    easing: easeAppleOut
+  });
+  const rowIn = $derived({
+    duration: motionPrefs.reduced ? 0 : mounted ? DUR.med : 0,
+    easing: easeAppleOut
+  });
+  const rowOut = $derived({ duration: motionPrefs.reduced ? 0 : DUR.fast, easing: easeAppleOut });
+  const rowFlip = $derived({ duration: motionPrefs.reduced ? 0 : DUR.med, easing: easeAppleOut });
 
   // One account card per page: the track snaps a full-width card into the
   // view's padding box, so a slide lands edge to edge.
@@ -51,7 +90,7 @@
 
   /** Scale and fade each card by its distance from the track's left edge. */
   function applyCardMotion(node: HTMLElement) {
-    if (reducedMotion) return;
+    if (motionPrefs.reduced) return;
     const width = node.clientWidth;
     if (!width) return;
     const left = node.getBoundingClientRect().left;
@@ -90,8 +129,7 @@
 
   function showAccount(index: number) {
     if (!track) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    alignSlide(track, index, reduce ? 'auto' : 'smooth');
+    alignSlide(track, index, motionPrefs.reduced ? 'auto' : 'smooth');
   }
 
   /** Track behaviour: open on the selected account, keep the dots in sync, and
@@ -210,7 +248,7 @@
                 <span class="acct-balance">
                   <span class="row-sub">Sisa Anggaran</span>
                   <span class="acct-amount" class:negative={stats.remaining < 0}>
-                    <AnimatedNumber value={stats.remaining} format={(n) => `${n < 0 ? '-' : ''}Rp ${formatNumber(Math.abs(n))}`} animateOnMount />
+                    <AnimatedNumber value={stats.remaining} format={(n) => `${n < 0 ? '-' : ''}Rp ${formatNumber(Math.abs(n))}`} animateOnMount={intro} />
                   </span>
                 </span>
               </span>
@@ -220,11 +258,11 @@
               <span class="acct-stats">
                 <span>
                   <span class="row-sub">Alokasi</span>
-                  <span class="row-amount">Rp <AnimatedNumber value={stats.planned} animateOnMount /></span>
+                  <span class="row-amount">Rp <AnimatedNumber value={stats.planned} animateOnMount={intro} /></span>
                 </span>
                 <span class="separated">
                   <span class="row-sub">Terpakai</span>
-                  <span class="row-amount">Rp <AnimatedNumber value={stats.actual} animateOnMount /></span>
+                  <span class="row-amount">Rp <AnimatedNumber value={stats.actual} animateOnMount={intro} /></span>
                 </span>
               </span>
             </button>
@@ -282,7 +320,7 @@
 
     {#if activeAccount}
       {@const a = activeAccount}
-      <div class="section" in:fly={{ y: 4, opacity: 0, ...rowIn }}>
+      <div class="section" in:fly={sectionIn}>
         <div class="section-head">
           <h3>Riwayat {a.name}</h3>
           <span class="muted-small">bulan ini · {history.length} transaksi</span>
@@ -291,7 +329,8 @@
           {#each history as tx, i (tx.id)}
             <div
               class="row"
-              in:fly={{ y: 4, ...rowIn, delay: reducedMotion ? 0 : Math.min(i, 4) * 30 }}
+              class:new-row={recentTxIds.ids.includes(tx.id)}
+              in:fly={{ y: 4, ...rowIn, delay: motionPrefs.reduced || !mounted ? 0 : Math.min(i, 4) * STAGGER_MS }}
               out:fade={rowOut}
               animate:flip={rowFlip}
             >
@@ -304,6 +343,9 @@
                 <span class="row-title">{tx.note ?? 'Pengeluaran'}</span>
                 <span class="log-meta">
                   <span>{shortDate(tx.occurredOn)}</span>
+                  {#if actorName(tx)}
+                    <span>· {actorName(tx)}</span>
+                  {/if}
                   {#if tx.pending}
                     <span>· Menunggu koneksi</span>
                   {:else if categoryNameOf(tx)}
@@ -312,7 +354,7 @@
                 </span>
               </button>
               <div class="row-right inline">
-                <span class="row-amount">−Rp {formatNumber(tx.amount)}</span>
+                <span class="row-amount">−Rp <AnimatedNumber value={tx.amount} /></span>
                 <button type="button" class="x-btn" aria-label="Hapus transaksi" onclick={() => removeTx(tx)}>✕</button>
               </div>
             </div>

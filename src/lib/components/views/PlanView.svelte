@@ -1,14 +1,15 @@
 <script lang="ts">
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import { flip } from 'svelte/animate';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, STAGGER_MS, easeAppleOut, takeMountIntro } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
   import { copyPlanToMonth, renamePlanItem, setPlanned, deletePlanItem } from '$lib/stores/budget.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
-  import { formatNumber, parseAmount, shiftMonth, periodLabel } from '$lib/money';
+  import { formatNumber, parseAmount, shiftMonth } from '$lib/money';
   import { api } from '$lib/api';
   import { amountInput } from '$lib/amountInput';
   import type { PlanSummary } from '$lib/budget';
@@ -21,6 +22,7 @@
     fixedExpenses,
     variableExpenses,
     onOpenPlanItem,
+    onOpenSplitAllocation,
     onOpenFamily,
     onLogout,
     loggingOut = false,
@@ -35,6 +37,7 @@
     fixedExpenses: Category[];
     variableExpenses: Category[];
     onOpenPlanItem: (type: CategoryGroup) => void;
+    onOpenSplitAllocation: () => void;
     onOpenFamily: () => void;
     onLogout: () => void;
     loggingOut?: boolean;
@@ -51,6 +54,10 @@
   let editKey = $state<string | null>(null);
   let pingId = $state<string | null>(null);
   let pingTimer: number | undefined;
+  let mounted = $state(false);
+  onMount(() => {
+    mounted = true;
+  });
 
   function pingRow(id: string) {
     clearTimeout(pingTimer);
@@ -63,15 +70,24 @@
 
   onDestroy(() => clearTimeout(pingTimer));
 
-  const reducedMotion = prefersReducedMotion();
-  const rowIn = { duration: reducedMotion ? 0 : 200, easing: easeAppleOut };
-  const rowOut = { duration: reducedMotion ? 0 : 150, easing: easeAppleOut };
-  const rowFlip = { duration: reducedMotion ? 0 : 220, easing: easeAppleOut };
+  const intro = takeMountIntro('plan');
+  const rowIn = $derived({
+    duration: !mounted || motionPrefs.reduced ? 0 : DUR.med,
+    easing: easeAppleOut
+  });
+  const rowOut = $derived({
+    duration: motionPrefs.reduced ? 0 : DUR.fast,
+    easing: easeAppleOut
+  });
+  const rowFlip = $derived({
+    duration: motionPrefs.reduced ? 0 : DUR.med,
+    easing: easeAppleOut
+  });
   const sectionIn = (i: number) => ({
     y: 6,
     opacity: 0,
-    duration: reducedMotion ? 0 : 240,
-    delay: reducedMotion ? 0 : i * 40,
+    duration: !mounted || motionPrefs.reduced ? 0 : DUR.med,
+    delay: !mounted || motionPrefs.reduced ? 0 : i * STAGGER_MS,
     easing: easeAppleOut
   });
 
@@ -91,7 +107,7 @@
     copyingPrev = true;
     try {
       await copyPlanToMonth(data.month, { from: target, keepAmounts: true });
-      showToast(`Rencana ${periodLabel(target, data.household?.cycleStartDay ?? 1)} disalin`);
+      showToast('Rencana bulan lalu disalin');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal menyalin rencana.', 'error');
     } finally {
@@ -174,7 +190,7 @@
         class:busy={busyCatId === cat.id}
         class:ping={pingId === cat.id}
         aria-busy={busyCatId === cat.id}
-        in:fly={{ y: 4, ...rowIn, delay: reducedMotion ? 0 : Math.min(i, 5) * 25 }}
+        in:fly={{ y: 4, ...rowIn, delay: !mounted || motionPrefs.reduced ? 0 : Math.min(i, 5) * STAGGER_MS }}
         out:fade={rowOut}
         animate:flip={rowFlip}
       >
@@ -198,7 +214,7 @@
               aria-label="Ubah nama {cat.name}"
               onclick={() => startEdit(cat.id, 'name')}
               disabled={busyCatId !== null}
-              in:fly={{ y: 2, opacity: 0, duration: reducedMotion ? 0 : 150, easing: easeAppleOut }}
+              in:fly={{ y: 2, opacity: 0, duration: !mounted || motionPrefs.reduced ? 0 : DUR.fast, easing: easeAppleOut }}
             >{cat.name}</button>
           {/if}
         <div class="amount-edit">
@@ -227,8 +243,8 @@
               aria-label="Ubah rencana {cat.name}"
               onclick={() => startEdit(cat.id, 'amount')}
               disabled={busyCatId !== null}
-              in:fly={{ y: 2, opacity: 0, duration: reducedMotion ? 0 : 150, easing: easeAppleOut }}
-            >{formatNumber(cat.planned)}</button>
+              in:fly={{ y: 2, opacity: 0, duration: !mounted || motionPrefs.reduced ? 0 : DUR.fast, easing: easeAppleOut }}
+            ><AnimatedNumber value={cat.planned} /></button>
           {/if}
           <button type="button" class="x-btn" aria-label="Hapus {cat.name}" onclick={() => removePlanItem(group, cat)} disabled={busyCatId !== null}>✕</button>
         </div>
@@ -254,7 +270,12 @@
   <div class="section" in:fly={sectionIn(1)}>
     <div class="section-head plan-head">
       <h2>Pemasukan</h2>
-      <span class="plan-total green">Rp <AnimatedNumber value={summary.income} /></span>
+      <span class="plan-total green">Rp <AnimatedNumber animateOnMount={intro} value={summary.income} /></span>
+      {#if data.accounts.length > 1}
+        <button type="button" class="ghost-pill plan-split-btn" onclick={onOpenSplitAllocation} disabled={busyCatId !== null}>
+          Bagi Rekening
+        </button>
+      {/if}
       <button type="button" class="plan-add-btn" aria-label="Tambah pemasukan" title="Tambah pemasukan" onclick={() => onOpenPlanItem('income')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
       </button>
@@ -265,7 +286,7 @@
   <div class="section" in:fly={sectionIn(2)}>
     <div class="section-head plan-head">
       <h2>Pengeluaran Tetap</h2>
-      <span class="plan-total">Rp <AnimatedNumber value={summary.fixedPlanned} /></span>
+      <span class="plan-total">Rp <AnimatedNumber animateOnMount={intro} value={summary.fixedPlanned} /></span>
       <button type="button" class="plan-add-btn" aria-label="Tambah pengeluaran tetap" title="Tambah pengeluaran tetap" onclick={() => onOpenPlanItem('fixed')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
       </button>
@@ -276,7 +297,7 @@
   <div class="section" in:fly={sectionIn(3)}>
     <div class="section-head plan-head">
       <h2>Pengeluaran Harian</h2>
-      <span class="plan-total">Rp <AnimatedNumber value={summary.variablePlanned} /></span>
+      <span class="plan-total">Rp <AnimatedNumber animateOnMount={intro} value={summary.variablePlanned} /></span>
       <button type="button" class="plan-add-btn" aria-label="Tambah pengeluaran harian" title="Tambah pengeluaran harian" onclick={() => onOpenPlanItem('variable')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
       </button>
@@ -284,7 +305,7 @@
     {@render planList(variableExpenses, 'variable', 'blue', 'Belum ada pengeluaran harian.')}
   </div>
 
-  <div class="list-card settings-card" in:fly={sectionIn(4)}>
+  <div class="list-card" in:fly={sectionIn(4)}>
     <button type="button" class="settings-row" onclick={onOpenFamily}>
       <span class="settings-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24"><path d="M16 20v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V20M9 10.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M22 20v-1.5a4 4 0 0 0-3-3.87M16 3.63a4 4 0 0 1 0 7.75" /></svg>

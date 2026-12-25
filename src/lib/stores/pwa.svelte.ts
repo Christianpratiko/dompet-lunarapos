@@ -43,7 +43,7 @@ export function initPwa(): void {
   });
 }
 
-export function canInstall(): boolean {
+function canInstall(): boolean {
   return !pwa.installed && !pwa.standalone;
 }
 

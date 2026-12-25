@@ -1,11 +1,12 @@
 <script lang="ts">
   import { fly } from 'svelte/transition';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
   import { pwa } from '$lib/stores/pwa.svelte';
 
   let { onClose }: { onClose: () => void } = $props();
-  const reducedMotion = prefersReducedMotion();
+  const reducedMotion = $derived(motionPrefs.reduced);
 </script>
 
 <BottomSheet label="Pasang Aplikasi" onclose={onClose}>
@@ -29,12 +30,12 @@
     </div>
     <div class="list-card install-steps">
       {#if pwa.ios}
-        <div class="install-step" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}><span class="step-num" aria-hidden="true">1</span><span>Ketuk tombol <strong>Bagikan</strong> di bawah layar Safari.</span></div>
-        <div class="install-step" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 30, easing: easeAppleOut }}><span class="step-num" aria-hidden="true">2</span><span>Pilih <strong>Tambah ke Layar Utama</strong>.</span></div>
-        <div class="install-step" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 60, easing: easeAppleOut }}><span class="step-num" aria-hidden="true">3</span><span>Ketuk <strong>Tambah</strong> di kanan atas.</span></div>
+        <div class="install-step" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, easing: easeAppleOut }}><span class="step-num" aria-hidden="true">1</span><span>Ketuk tombol <strong>Bagikan</strong> di bawah layar Safari.</span></div>
+        <div class="install-step" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS, easing: easeAppleOut }}><span class="step-num" aria-hidden="true">2</span><span>Pilih <strong>Tambah ke Layar Utama</strong>.</span></div>
+        <div class="install-step" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 2, easing: easeAppleOut }}><span class="step-num" aria-hidden="true">3</span><span>Ketuk <strong>Tambah</strong> di kanan atas.</span></div>
       {:else}
-        <div class="install-step" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}><span class="step-num" aria-hidden="true">1</span><span>Buka menu browser (ikon ⋮ atau menu kanan atas).</span></div>
-        <div class="install-step" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 30, easing: easeAppleOut }}><span class="step-num" aria-hidden="true">2</span><span>Pilih <strong>Install aplikasi</strong> atau <strong>Tambahkan ke layar utama</strong>.</span></div>
+        <div class="install-step" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, easing: easeAppleOut }}><span class="step-num" aria-hidden="true">1</span><span>Buka menu browser (ikon ⋮ atau menu kanan atas).</span></div>
+        <div class="install-step" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS, easing: easeAppleOut }}><span class="step-num" aria-hidden="true">2</span><span>Pilih <strong>Install aplikasi</strong> atau <strong>Tambahkan ke layar utama</strong>.</span></div>
       {/if}
     </div>
     <p class="install-note">Jika opsi tidak muncul, buka aplikasi ini di Chrome (Android/desktop) atau Safari (iPhone/iPad).</p>

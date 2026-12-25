@@ -137,6 +137,9 @@ Run dari root repo.
   `transactions`, `budget_months` tanpa scope household. Child rows
   (`budget_lines`, `account_budgets`) di-scope via parent dan divalidasi saat write.
 - `seed.mjs` hanya memastikan akun default `Tunai`; household baru mulai kosong.
+  `POST /api/households` dengan `sampleData: true` (checkbox onboarding,
+  default mati) mengisi data contoh lengkap: multi rekening, kategori, rencana,
+  alokasi akun, dan transaksi bulan berjalan.
 - Plan lines & account envelopes per bulan: `budget_lines` (per kategori,
   `planned`) dan `account_budgets` (per akun, `allocation`) join lewat
   `budget_months`. `GET /api/state?month=YYYY-MM` mengembalikan data per bulan.

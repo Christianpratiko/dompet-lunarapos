@@ -23,13 +23,21 @@ export const money = (v) => Number(v);
 
 const isoDate = (v) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v));
 
+const isoDateTime = (v) => (v instanceof Date ? v.toISOString() : new Date(v).toISOString());
+
 export const toTx = (r) => ({
   id: r.id,
   occurredOn: isoDate(r.occurred_on),
   amount: money(r.amount),
   accountId: r.account_id,
   categoryId: r.category_id ?? undefined,
-  note: r.note ?? undefined
+  note: r.note ?? undefined,
+  createdBy: r.created_by ?? undefined,
+  createdAt: isoDateTime(r.created_at),
+  editedBy: r.edited_by ?? undefined,
+  editedAt: r.edited_at ? isoDateTime(r.edited_at) : undefined,
+  deletedBy: r.deleted_by ?? undefined,
+  deletedAt: r.deleted_at ? isoDateTime(r.deleted_at) : undefined
 });
 
 /**

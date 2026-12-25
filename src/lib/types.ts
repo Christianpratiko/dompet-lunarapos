@@ -30,6 +30,15 @@ export interface Transaction {
   note?: string;
   /** Optimistic row queued in the offline outbox until the server confirms it. */
   pending?: boolean;
+  createdBy?: string;
+  createdAt?: string;
+  editedBy?: string;
+  editedAt?: string;
+  deletedBy?: string;
+  deletedAt?: string;
+  createdByName?: string;
+  editedByName?: string;
+  deletedByName?: string;
 }
 
 export interface TxPatch {
@@ -62,6 +71,7 @@ export interface HouseholdRef {
   name: string;
   role: HouseholdRole;
   cycleStartDay: number;
+  memberCount?: number;
 }
 
 export interface HouseholdMember {
@@ -108,6 +118,8 @@ export interface BudgetState {
   household: HouseholdRef | null;
   /** The signed-in user's preferred account for new transactions, if any. */
   defaultAccountId: string | null;
+  /** True once any account allocation this month was set manually. */
+  allocationManual: boolean;
   accounts: Account[];
   categories: Category[];
   transactions: Transaction[];
@@ -141,7 +153,7 @@ export interface PlanSuggestion {
   variable: PlanSuggestionItem[];
 }
 
-export type AiIntent = 'transaction' | 'plan' | 'summary' | 'chat';
+export type AiIntent = 'transaction' | 'plan' | 'summary' | 'pacing' | 'chat';
 
 export interface AiChatResponse {
   intent: AiIntent;

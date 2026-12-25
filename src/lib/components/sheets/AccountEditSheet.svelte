@@ -1,15 +1,16 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
+  import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import { deleteAccount, updateAccount } from '$lib/stores/budget.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { formatNumber, parseAmount } from '$lib/money';
   import { amountInput } from '$lib/amountInput';
   import { fly } from 'svelte/transition';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
   import type { Account, AccountColor } from '$lib/types';
-  const reducedMotion = prefersReducedMotion();
 
   let { account, onClose, onDeleted }: { account: Account; onClose: () => void; onDeleted: () => void } = $props();
 
@@ -30,6 +31,8 @@
     { value: 'savings', label: 'Tabungan' }
   ] as const;
 
+  const rowIn = $derived({ duration: motionPrefs.reduced ? 0 : DUR.med, easing: easeAppleOut });
+
   let name = $state(untrack(() => account.name));
   let kind = $state<Account['kind']>(untrack(() => account.kind));
   let color = $state<AccountColor | ''>(untrack(() => account.color ?? ''));
@@ -47,7 +50,7 @@
     try {
       await updateAccount(account.id, { name: trimmed, kind, color: color || null, allocation: parseAmount(allocation) });
       onClose();
-      showToast(`Rekening "${trimmed}" diperbarui`);
+      showToast('Rekening diperbarui');
     } catch (err) {
       error = err instanceof Error ? err.message : 'Gagal menyimpan rekening.';
     } finally {
@@ -74,7 +77,7 @@
   }
 </script>
 
-<BottomSheet label={`Kelola ${account.name}`} onclose={onClose}>
+<BottomSheet label={`Kelola ${account.name}`} onclose={onClose} viewTransitionName="account-card">
   <div class="sheet-head">
     <span class="handle" aria-hidden="true"></span>
     <div class="sheet-head-row">
@@ -85,11 +88,11 @@
   </div>
   <form id="account-edit-form" class="sheet-body form-stack" onsubmit={submit} aria-busy={saving}>
     <div class="list-card form-card">
-      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 0, easing: easeAppleOut }}>
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, ...rowIn, delay: 0 }}>
         <label for="account-edit-name">Nama Rekening</label>
         <input id="account-edit-name" type="text" required bind:value={name} />
       </div>
-      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 30, easing: easeAppleOut }}>
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, ...rowIn, delay: motionPrefs.reduced ? 0 : STAGGER_MS }}>
         <label for="account-edit-kind">Jenis</label>
         <select id="account-edit-kind" bind:value={kind}>
           {#each kinds as k (k.value)}
@@ -97,7 +100,7 @@
           {/each}
         </select>
       </div>
-      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 60, easing: easeAppleOut }}>
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, ...rowIn, delay: motionPrefs.reduced ? 0 : 2 * STAGGER_MS }}>
         <label for="account-edit-allocation">Alokasi Bulan Ini (Rp)</label>
         <input
           id="account-edit-allocation"
@@ -108,11 +111,11 @@
           use:amountInput={{ value: allocation, oninput: (v) => (allocation = v) }}
         />
       </div>
-      <div class="form-row static" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 90, easing: easeAppleOut }}>
+      <div class="form-row static" in:fly={{ y: 4, opacity: 0, ...rowIn, delay: motionPrefs.reduced ? 0 : 3 * STAGGER_MS }}>
         <span>Pemakaian Bulan Ini</span>
-        <span class="row-amount">Rp {formatNumber(-account.balance)}</span>
+        <span class="row-amount">Rp <AnimatedNumber value={-account.balance} /></span>
       </div>
-      <div class="form-row color-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 120, easing: easeAppleOut }}>
+      <div class="form-row color-row" in:fly={{ y: 4, opacity: 0, ...rowIn, delay: motionPrefs.reduced ? 0 : 4 * STAGGER_MS }}>
         <span class="color-row-label" id="account-edit-color-label">Warna Kartu</span>
         <div class="color-picker" role="radiogroup" aria-labelledby="account-edit-color-label">
           {#each colors as c (c.value)}

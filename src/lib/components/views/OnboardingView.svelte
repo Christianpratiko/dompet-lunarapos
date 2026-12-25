@@ -4,19 +4,19 @@
   import { showToast } from '$lib/stores/toast.svelte';
   import logo from '$lib/assets/logo.png';
   import { fade, fly } from 'svelte/transition';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
 
   let { onLogout, loggingOut = false }: { onLogout: () => void; loggingOut?: boolean } = $props();
 
   let mode = $state<'create' | 'join'>('create');
   let familyName = $state('');
-  let starterPlan = $state(true);
+  let sampleData = $state(false);
   let inviteInput = $state('');
   let creating = $state(false);
   let joining = $state(false);
   let createError = $state<string | null>(null);
   let joinError = $state<string | null>(null);
-  const reducedMotion = prefersReducedMotion();
 
   const displayName = $derived(auth.user?.name?.trim().split(/\s+/)[0] || '');
 
@@ -34,8 +34,8 @@
     creating = true;
     createError = null;
     try {
-      await createHousehold(name, starterPlan);
-      showToast(`Keluarga "${name}" dibuat`);
+      await createHousehold(name, sampleData);
+      showToast('Keluarga dibuat');
     } catch (e) {
       createError = e instanceof Error ? e.message : 'Gagal membuat keluarga';
     } finally {
@@ -64,7 +64,7 @@
     joinError = null;
     try {
       await acceptInvite(token);
-      showToast('Berhasil bergabung ke keluarga');
+      showToast('Bergabung ke keluarga');
     } catch (e) {
       joinError = e instanceof Error ? e.message : 'Gagal bergabung ke keluarga';
     } finally {
@@ -115,8 +115,8 @@
           <div
             id="onboarding-create-panel"
             class="choice-panel"
-            in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}
-            out:fade={{ duration: reducedMotion ? 0 : 120, easing: easeAppleOut }}
+            in:fly={{ y: 4, opacity: 0, duration: motionPrefs.reduced ? 0 : DUR.med, easing: easeAppleOut }}
+            out:fade={{ duration: motionPrefs.reduced ? 0 : DUR.fast, easing: easeAppleOut }}
           >
             <form class="onboarding-form" onsubmit={createFamily}>
               <div class="field-group">
@@ -140,10 +140,10 @@
                 {/if}
               </div>
               <label class="starter-toggle">
-                <input type="checkbox" bind:checked={starterPlan} disabled={creating} aria-describedby="onboarding-starter-hint" />
+                <input type="checkbox" bind:checked={sampleData} disabled={creating} aria-describedby="onboarding-starter-hint" />
                 <span class="starter-text">
-                  <strong>Isi rencana awal</strong>
-                  <small id="onboarding-starter-hint">Kategori umum seperti Makan, Transportasi, Gaji. Bisa diubah nanti.</small>
+                  <strong>Isi data contoh</strong>
+                  <small id="onboarding-starter-hint">Beberapa rekening, kategori, rencana, dan transaksi contoh untuk melihat alur aplikasi. Bisa diubah atau dihapus nanti.</small>
                 </span>
               </label>
               <button type="submit" class="btn btn-primary btn-pill submit" disabled={creating || !familyName.trim()}>
@@ -185,8 +185,8 @@
           <div
             id="onboarding-join-panel"
             class="choice-panel"
-            in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}
-            out:fade={{ duration: reducedMotion ? 0 : 120, easing: easeAppleOut }}
+            in:fly={{ y: 4, opacity: 0, duration: motionPrefs.reduced ? 0 : DUR.med, easing: easeAppleOut }}
+            out:fade={{ duration: motionPrefs.reduced ? 0 : DUR.fast, easing: easeAppleOut }}
           >
             <form class="onboarding-form" onsubmit={joinFamily}>
               <div class="field-group">

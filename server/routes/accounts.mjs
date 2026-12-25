@@ -39,10 +39,10 @@ export function accountsRouter(pool) {
       // listed here and other months stay clean.
       const budgetMonthId = await ensureBudgetMonth(pool, householdId, month);
       await pool.query(
-        `insert into account_budgets (household_id, account_id, budget_month_id, allocation)
-         values ($1, $2, $3, $4)
-         on conflict (account_id, budget_month_id) do update set allocation = excluded.allocation`,
-        [householdId, a.id, budgetMonthId, allocation]
+        `insert into account_budgets (household_id, account_id, budget_month_id, allocation, manual)
+         values ($1, $2, $3, $4, $5)
+         on conflict (account_id, budget_month_id) do update set allocation = excluded.allocation, manual = excluded.manual`,
+        [householdId, a.id, budgetMonthId, allocation, allocation > 0]
       );
       res.status(201).json({
         id: a.id,
@@ -137,9 +137,9 @@ export function accountsRouter(pool) {
           const month = monthStart(normalizeMonth(body.month));
           const budgetMonthId = await ensureBudgetMonth(client, req.household.id, month);
           await client.query(
-            `insert into account_budgets (household_id, account_id, budget_month_id, allocation)
-             values ($1, $2, $3, $4)
-             on conflict (account_id, budget_month_id) do update set allocation = excluded.allocation`,
+            `insert into account_budgets (household_id, account_id, budget_month_id, allocation, manual)
+             values ($1, $2, $3, $4, true)
+             on conflict (account_id, budget_month_id) do update set allocation = excluded.allocation, manual = true`,
             [req.household.id, req.params.id, budgetMonthId, allocation]
           );
         }

@@ -2,13 +2,16 @@
   import { untrack } from 'svelte';
   import { fly } from 'svelte/transition';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
   import { budget, removeTransaction, restoreTransaction, updateTransaction } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
+  import { auth } from '$lib/stores/auth.svelte';
+  import { api } from '$lib/api';
   import { byGroup } from '$lib/budget';
-  import { formatNumber, parseAmount, periodBounds, periodOf } from '$lib/money';
+  import { formatNumber, parseAmount, periodBounds, periodOf, shortDate, txActors } from '$lib/money';
   import { amountInput } from '$lib/amountInput';
-  import type { Transaction } from '$lib/types';
+  import type { HouseholdMember, Transaction } from '$lib/types';
 
   let { transaction, onClose }: { transaction: Transaction; onClose: () => void } = $props();
 
@@ -21,6 +24,32 @@
     transaction.categoryId !== undefined &&
       transaction.categoryId !== null &&
       !expenseCategories.some((c) => c.id === transaction.categoryId)
+  );
+
+  let members = $state<HouseholdMember[] | null>(null);
+  $effect(() => {
+    let cancelled = false;
+    void api
+      .households()
+      .then((res) => {
+        if (cancelled) return;
+        const active = res.households.find((h) => h.id === res.activeId) ?? res.households[0];
+        members = active?.members ?? [];
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  const actors = $derived(txActors(transaction, members, auth.user?.id ?? null));
+  const createdName = $derived(actors.created ? (actors.created.you ? 'Anda' : actors.created.name) : '');
+  const editedName = $derived(
+    actors.edited && actors.edited.id !== actors.created?.id
+      ? actors.edited.you
+        ? 'Anda'
+        : actors.edited.name
+      : ''
   );
 
   let amount = $state(untrack(() => String(transaction.amount)));
@@ -44,7 +73,7 @@
   let error = $state('');
   let saving = $state(false);
   let deleting = $state(false);
-  const reducedMotion = prefersReducedMotion();
+  const reducedMotion = $derived(motionPrefs.reduced);
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   function finish() {
@@ -53,7 +82,7 @@
       onClose();
       return;
     }
-    closeTimer = setTimeout(onClose, 220);
+    closeTimer = setTimeout(onClose, DUR.med);
   }
 
   async function submit(e: SubmitEvent) {
@@ -144,7 +173,7 @@
     <div class="list-card form-card">
       <div
         class="form-row amount-row"
-        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 0, easing: easeAppleOut }}
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : 0, easing: easeAppleOut }}
       >
         <label for="edit-tx-amount">Nominal</label>
         <div class="amount-input-wrap">
@@ -164,7 +193,7 @@
 
       <div
         class="form-row"
-        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 25, easing: easeAppleOut }}
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS, easing: easeAppleOut }}
       >
         <label for="edit-tx-account">Rekening</label>
         <select id="edit-tx-account" bind:value={accountId} disabled={saving || deleting}>
@@ -179,7 +208,7 @@
 
       <div
         class="form-row"
-        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 50, easing: easeAppleOut }}
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 2, easing: easeAppleOut }}
       >
         <label for="edit-tx-category">Pos Anggaran</label>
         <select id="edit-tx-category" bind:value={categoryId} disabled={saving || deleting}>
@@ -206,7 +235,7 @@
 
       <div
         class="form-row"
-        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 75, easing: easeAppleOut }}
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 3, easing: easeAppleOut }}
       >
         <label for="edit-tx-date">Tanggal</label>
         <input id="edit-tx-date" type="date" bind:value={occurredOn} min={bounds.start} max={periodEnd} disabled={saving || deleting} />
@@ -214,7 +243,7 @@
 
       <div
         class="form-row"
-        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 100, easing: easeAppleOut }}
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 4, easing: easeAppleOut }}
       >
         <label for="edit-tx-note">Catatan</label>
         <input id="edit-tx-note" type="text" placeholder="Keterangan (opsional)" bind:value={note} disabled={saving || deleting} />
@@ -223,6 +252,13 @@
 
     {#if error}
       <p class="form-error" role="alert">{error}</p>
+    {/if}
+
+    {#if actors.created}
+      <p class="muted-small">
+        Diinput {createdName}{#if transaction.createdAt}
+          · {shortDate(transaction.createdAt)}{/if}{#if editedName} · Diedit {editedName}{/if}
+      </p>
     {/if}
 
     <button type="button" class="danger-btn" onclick={hapus} disabled={saving || deleting}>

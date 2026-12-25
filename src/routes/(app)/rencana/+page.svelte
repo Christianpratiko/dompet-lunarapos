@@ -20,6 +20,7 @@
   {fixedExpenses}
   {variableExpenses}
   onOpenPlanItem={shell.openPlanItem}
+  onOpenSplitAllocation={shell.openSplitAllocation}
   onOpenFamily={shell.openFamily}
   onLogout={shell.handleLogout}
   loggingOut={shell.loggingOut}

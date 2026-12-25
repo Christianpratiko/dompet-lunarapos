@@ -1,15 +1,16 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import { flip } from 'svelte/animate';
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, STAGGER_MS, easeAppleOut, takeMountIntro } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
   import { setFixedActual } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
-  import { categoryActual, budgetStatus, categoryProgress, dailyPacing, trendInsight } from '$lib/budget';
+  import { categoryActual, budgetStatus, categoryProgress, trendInsight } from '$lib/budget';
   import type { PlanSummary } from '$lib/budget';
   import TrendCard from '$lib/components/TrendCard.svelte';
-  import { formatNumber, todayISO, currentPeriod } from '$lib/money';
+  import { formatNumber, currentPeriod } from '$lib/money';
   import type { BudgetState, Category } from '$lib/types';
 
   let {
@@ -32,19 +33,35 @@
   let busyFixedId = $state<string | null>(null);
   let settledId = $state<string | null>(null);
   let settleTimer: ReturnType<typeof setTimeout> | null = null;
+  let mounted = $state(false);
+  onMount(() => {
+    mounted = true;
+  });
   onDestroy(() => {
     if (settleTimer) clearTimeout(settleTimer);
   });
 
-  const reducedMotion = prefersReducedMotion();
-  const sectionMotion = { duration: reducedMotion ? 0 : 240, easing: easeAppleOut };
-  const rowMotion = { duration: reducedMotion ? 0 : 180, easing: easeAppleOut };
-  const rowOutMotion = { duration: reducedMotion ? 0 : 150, easing: easeAppleOut };
-  const rowFlip = { duration: reducedMotion ? 0 : 220, easing: easeAppleOut };
+  const intro = takeMountIntro('home');
+  const sectionMotion = $derived({
+    duration: !mounted || motionPrefs.reduced ? 0 : DUR.med,
+    easing: easeAppleOut
+  });
+  const sectionDelay = (i: number) => (!mounted || motionPrefs.reduced ? 0 : i * STAGGER_MS);
+  const rowMotion = $derived({
+    duration: !mounted || motionPrefs.reduced ? 0 : DUR.med,
+    easing: easeAppleOut
+  });
+  const rowOutMotion = $derived({
+    duration: motionPrefs.reduced ? 0 : DUR.fast,
+    easing: easeAppleOut
+  });
+  const rowFlip = $derived({
+    duration: motionPrefs.reduced ? 0 : DUR.med,
+    easing: easeAppleOut
+  });
   const segIndex = $derived(homeFilter === 'all' ? 0 : homeFilter === 'fixed' ? 1 : 2);
 
   const usageStatus = $derived(budgetStatus(summary.totalPlanned, summary.totalActual));
-  const pacing = $derived(dailyPacing(data, todayISO()));
   const trend = $derived(trendInsight(data));
 
   const cycleDay = $derived(data.household?.cycleStartDay ?? 1);
@@ -63,14 +80,14 @@
     busyFixedId = cat.id;
     try {
       await setFixedActual(cat.id, paid ? 0 : cat.planned, data.defaultAccountId ?? undefined);
-      showToast(paid ? `${cat.name} diatur ulang` : `${cat.name} ditandai lunas`);
-      if (!paid && !reducedMotion) {
+      showToast(paid ? 'Tanda lunas dibatalkan' : 'Ditandai lunas');
+      if (!paid && !motionPrefs.reduced) {
         settledId = cat.id;
         if (settleTimer) clearTimeout(settleTimer);
         settleTimer = setTimeout(() => {
           settledId = null;
           settleTimer = null;
-        }, 300);
+        }, DUR.slow);
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal memperbarui status.', 'error');
@@ -86,12 +103,12 @@
       <span class="muted-small">Pemakaian Bulan Ini</span>
       {#if allocationBadge}
         {#key allocationBadge.text}
-          <span class="badge {allocationBadge.tone}" in:fly={{ y: 2, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>{allocationBadge.text}</span>
+          <span class="badge {allocationBadge.tone}" in:fly={{ y: 2, opacity: 0, duration: !mounted || motionPrefs.reduced ? 0 : DUR.fast, easing: easeAppleOut }}>{allocationBadge.text}</span>
         {/key}
       {/if}
     </div>
     <div class="hero-balance">
-      <AnimatedNumber animateOnMount value={summary.totalActual} format={(n) => `Rp ${formatNumber(n)}`} />
+      <AnimatedNumber animateOnMount={intro} value={summary.totalActual} format={(n) => `Rp ${formatNumber(n)}`} />
     </div>
 
     <div class="usage-bar-wrap">
@@ -111,45 +128,19 @@
     <div class="hero-metrics">
       <div class="metric">
         <span class="metric-label">Pemasukan</span>
-        <span class="metric-value"><AnimatedNumber animateOnMount value={summary.income} /></span>
+        <span class="metric-value"><AnimatedNumber animateOnMount={intro} value={summary.income} /></span>
       </div>
       <div class="metric separated">
         <span class="metric-label">Rencana</span>
-        <span class="metric-value"><AnimatedNumber animateOnMount value={summary.totalPlanned} /></span>
+        <span class="metric-value"><AnimatedNumber animateOnMount={intro} value={summary.totalPlanned} /></span>
       </div>
       <div class="metric separated">
         <span class="metric-label">Sisa Anggaran</span>
-        <span class="metric-value" class:red={summary.totalPlanned - summary.totalActual < 0}><AnimatedNumber animateOnMount value={summary.totalPlanned - summary.totalActual} /></span>
+        <span class="metric-value" class:red={summary.totalPlanned - summary.totalActual < 0}><AnimatedNumber animateOnMount={intro} value={summary.totalPlanned - summary.totalActual} /></span>
       </div>
     </div>
   </div>
 
-  {#if pacing}
-    <div class="pace-strip" in:fly={{ y: 6, opacity: 0, ...sectionMotion }}>
-      <div class="pace-copy">
-        <span class="pace-label">
-          {pacing.remaining < 0 ? 'Anggaran harian terlampaui' : 'Sisa aman per hari'}
-        </span>
-        <span class="pace-meta tnum">
-          {#if pacing.remaining < 0}
-            {pacing.daysLeft} hari lagi · lewat {formatNumber(Math.abs(pacing.remaining))}
-          {:else}
-            {pacing.daysLeft} hari lagi · sisa {formatNumber(pacing.remaining)}
-          {/if}
-        </span>
-        <span class="pace-meta tnum">
-          {pacing.daysElapsed} hari berjalan · rata-rata {formatNumber(Math.round(pacing.spentPerDay))}/hari · proyeksi {formatNumber(pacing.projected)} (<span class:red={pacing.projectedStatus.status === 'over'} class:amber={pacing.projectedStatus.status === 'tight'}>{pacing.projectedStatus.label}</span>)
-        </span>
-      </div>
-      <div class="pace-right">
-        {#if pacing.remaining < 0}
-          <span class="pace-value tnum red">Rp {formatNumber(Math.abs(pacing.perDay))}</span>
-        {:else}
-          <span class="pace-value tnum">Rp <AnimatedNumber animateOnMount value={pacing.perDay} /></span>
-        {/if}
-      </div>
-    </div>
-  {/if}
 
   {#if trend.periods.length >= 2 && (trend.average !== null || data.trend.some((m) => m.total > 0))}
     <TrendCard insight={trend} />
@@ -164,10 +155,10 @@
 
   {#key homeFilter}
   {#if homeFilter === 'all' || homeFilter === 'fixed'}
-    <div class="section" in:fly={{ y: 6, opacity: 0, ...sectionMotion }}>
+    <div class="section" in:fly={{ y: 6, opacity: 0, ...sectionMotion, delay: sectionDelay(0) }}>
       <div class="section-head">
         <h2>Pengeluaran Tetap</h2>
-        <span class="tnum muted-small">{formatNumber(summary.fixedActual)} / {formatNumber(summary.fixedPlanned)}</span>
+        <span class="tnum muted-small"><AnimatedNumber value={summary.fixedActual} /> / <AnimatedNumber value={summary.fixedPlanned} /></span>
       </div>
       <div class="list-card">
         {#each fixedExpenses as item, i (item.id)}
@@ -176,37 +167,34 @@
           {@const isPaid = item.planned > 0 && actual >= item.planned}
           {@const variance = progress.variance}
           <div
-            class="row"
+            class="row fixed-row"
             class:settling={settledId === item.id}
-            in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: reducedMotion ? 0 : Math.min(i, 4) * 30 }}
+            in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: !mounted || motionPrefs.reduced ? 0 : Math.min(i, 4) * STAGGER_MS }}
             out:fade={rowOutMotion}
             animate:flip={rowFlip}
           >
-            <div class="row-main inline">
-              <button type="button" class="check" class:checked={isPaid} onclick={() => toggleFixed(item)} aria-label={`Tandai ${item.name} lunas`} aria-busy={busyFixedId === item.id} disabled={busyFixedId !== null}>
-                {#if busyFixedId === item.id}
-                  <span class="spinner" aria-hidden="true"></span>
-                {:else}
-                  <svg viewBox="0 0 24 24"><path pathLength="1" d="M5 13l4 4L19 7" /></svg>
-                {/if}
-              </button>
-              <button type="button" class="row-text as-button" onclick={() => onFixed(item)}>
-                <span class="row-title">{item.name}</span>
-                <span class="row-sub tnum">Rencana Rp {formatNumber(item.planned)}</span>
-              </button>
-            </div>
-            <button type="button" class="row-right as-button" onclick={() => onFixed(item)}>
-              <span class="row-amount">Rp {formatNumber(actual)}</span>
-              <span class="row-status" class:blue={variance > 0} class:red={variance < 0} class:amber={variance === 0 && progress.status.status === 'tight'}>
-                {#if item.planned === 0}
-                  Rp 0
-                {:else if variance > 0}
-                  Sisa <AnimatedNumber value={variance} />
-                {:else if variance < 0}
-                  Lebih <AnimatedNumber value={Math.abs(variance)} />
-                {:else}
-                  Lunas
-                {/if}
+            <button type="button" class="check" class:checked={isPaid} onclick={() => toggleFixed(item)} aria-label={`Tandai ${item.name} lunas`} aria-busy={busyFixedId === item.id} disabled={busyFixedId !== null}>
+              {#if busyFixedId === item.id}
+                <span class="spinner" aria-hidden="true"></span>
+              {:else}
+                <svg viewBox="0 0 24 24"><path pathLength="1" d="M5 13l4 4L19 7" /></svg>
+              {/if}
+            </button>
+            <button type="button" class="fixed-main" onclick={() => onFixed(item)}>
+              <span class="row-title">{item.name}</span>
+              <span class="fixed-meta">
+                <span class="row-status" class:blue={variance > 0} class:red={variance < 0} class:amber={variance === 0 && progress.status.status === 'tight'}>
+                  {#if item.planned === 0}
+                    Rp 0
+                  {:else if variance > 0}
+                    Sisa <AnimatedNumber value={variance} />
+                  {:else if variance < 0}
+                    Lebih <AnimatedNumber value={Math.abs(variance)} />
+                  {:else}
+                    Lunas
+                  {/if}
+                </span>
+                <span class="row-amount">Rp <AnimatedNumber value={actual} /></span>
               </span>
             </button>
           </div>
@@ -218,10 +206,10 @@
   {/if}
 
   {#if homeFilter === 'all' || homeFilter === 'variable'}
-    <div class="section" in:fly={{ y: 6, opacity: 0, ...sectionMotion }}>
+    <div class="section" in:fly={{ y: 6, opacity: 0, ...sectionMotion, delay: sectionDelay(homeFilter === 'all' ? 1 : 0) }}>
       <div class="section-head">
         <h2>Pengeluaran Harian</h2>
-        <span class="tnum muted-small">{formatNumber(summary.variableActual)} / {formatNumber(summary.variablePlanned)}</span>
+        <span class="tnum muted-small"><AnimatedNumber value={summary.variableActual} /> / <AnimatedNumber value={summary.variablePlanned} /></span>
       </div>
       <div class="list-card">
         {#each variableExpenses as cat, i (cat.id)}
@@ -232,7 +220,7 @@
             type="button"
             class="var-row"
             onclick={() => onDetail(cat.id)}
-            in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: reducedMotion ? 0 : Math.min(i, 4) * 30 }}
+            in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: !mounted || motionPrefs.reduced ? 0 : Math.min(i, 4) * STAGGER_MS }}
             out:fade={rowOutMotion}
             animate:flip={rowFlip}
           >
@@ -242,12 +230,11 @@
                   {cat.name}
                   <span class="count">({progress.transactions.length})</span>
                 </span>
-                <span class="row-sub tnum">Terpakai Rp {formatNumber(actual)} dari Rp {formatNumber(cat.planned)}</span>
               </span>
               <span class="var-right">
                 <span class="var-amounts">
                   <span class="row-amount" class:red={variance < 0}><AnimatedNumber value={variance} format={(n) => `${n < 0 ? '-' : ''}Rp ${formatNumber(Math.abs(n))}`} /></span>
-                  <span class="row-sub">Sisa</span>
+                  <span class="row-sub tnum">Terpakai Rp <AnimatedNumber value={actual} /></span>
                 </span>
                 <svg class="chev" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
               </span>

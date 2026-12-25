@@ -8,13 +8,16 @@ import type {
   TxPatch
 } from '../types';
 import { currentMonth, periodOf, todayISO, uid } from '../money';
+import { defaultAccountOf } from '../types';
 import { api, NetworkError } from '../api';
 import { applyPendingToState, enqueueOp, flushOutbox, outbox, removeOps } from './outbox.svelte';
+import { auth } from './auth.svelte';
 
 const emptyState = (month: string): BudgetState => ({
   month,
   household: null,
   defaultAccountId: null,
+  allocationManual: false,
   accounts: [],
   categories: [],
   transactions: [],
@@ -37,10 +40,34 @@ export const budget = $state<{
 let loadSeq = 0;
 let lastRequestedMonth = budget.state.month;
 
-export async function load(month = budget.state.month): Promise<boolean> {
+/** Transaction ids that just entered the visible list; rows flash once then clear. */
+export const recentTxIds = $state<{ ids: string[] }>({ ids: [] });
+const NEW_TX_MS = 900;
+const recentTimers = new Map<string, number>();
+
+function markTxNew(id: string): void {
+  if (!id || recentTxIds.ids.includes(id)) return;
+  recentTxIds.ids = [...recentTxIds.ids, id];
+  clearTimeout(recentTimers.get(id));
+  recentTimers.set(
+    id,
+    window.setTimeout(() => {
+      recentTimers.delete(id);
+      recentTxIds.ids = recentTxIds.ids.filter((x) => x !== id);
+    }, NEW_TX_MS)
+  );
+}
+
+/**
+ * Loads a month's state. `quiet` refreshes the current month in place without
+ * toggling `budget.loading`, so the shell doesn't freeze for a background sync.
+ */
+export async function load(month = budget.state.month, opts?: { quiet?: boolean }): Promise<boolean> {
   const seq = ++loadSeq;
   lastRequestedMonth = month;
-  budget.loading = true;
+  const quiet = !!opts?.quiet && month === budget.state.month;
+  // Latest load owns the indicator: a quiet refresh cancels a pending spinner.
+  budget.loading = !quiet;
   budget.error = null;
   try {
     const data = await api.state(month);
@@ -49,6 +76,7 @@ export async function load(month = budget.state.month): Promise<boolean> {
       month: data.month,
       household: data.household ? { ...data.household, cycleStartDay: data.household.cycleStartDay ?? 1 } : null,
       defaultAccountId: data.defaultAccountId ?? null,
+      allocationManual: data.allocationManual ?? false,
       accounts: data.accounts,
       categories: data.categories,
       transactions: data.transactions,
@@ -71,9 +99,23 @@ export function retryLoad(): Promise<boolean> {
   return load(lastRequestedMonth);
 }
 
+/** While no allocation was set manually, the default account carries all planned income. */
+function syncAutoAllocation(state: BudgetState): BudgetState {
+  if (state.allocationManual) return state;
+  const def = defaultAccountOf(state.accounts, state.defaultAccountId);
+  if (!def) return state;
+  const income = state.categories
+    .filter((c) => c.group === 'income')
+    .reduce((sum, c) => sum + c.planned, 0);
+  return {
+    ...state,
+    accounts: state.accounts.map((a) => (a.id === def.id ? { ...a, allocation: income } : a))
+  };
+}
+
 export async function addPlanItem(group: CategoryGroup, name: string, planned: number): Promise<void> {
   const saved = await api.addCategory({ name, group, planned, month: budget.state.month });
-  budget.state = { ...budget.state, categories: [...budget.state.categories, saved] };
+  budget.state = syncAutoAllocation({ ...budget.state, categories: [...budget.state.categories, saved] });
 }
 
 export async function renamePlanItem(id: string, name: string): Promise<void> {
@@ -87,24 +129,24 @@ export async function renamePlanItem(id: string, name: string): Promise<void> {
 export async function setPlanned(id: string, planned: number): Promise<void> {
   const { month } = budget.state;
   await api.setPlanned(id, planned, month);
-  budget.state = {
+  budget.state = syncAutoAllocation({
     ...budget.state,
     categories: budget.state.categories.map((c) => (c.id === id ? { ...c, planned } : c))
-  };
+  });
 }
 
 export async function deletePlanItem(id: string): Promise<void> {
   await api.deleteCategory(id, budget.state.month);
   // The category is shared across months and may still hold transactions here,
   // so let the server decide what this month shows.
-  if (!(await load(budget.state.month))) {
+  if (!(await load(budget.state.month, { quiet: true }))) {
     throw new Error(budget.error ?? 'Gagal memuat data terbaru.');
   }
 }
 
 export async function setFixedActual(id: string, actual: number, accountId?: string): Promise<void> {
   await api.setFixedActual(id, actual, budget.state.month, accountId);
-  if (!(await load(budget.state.month))) {
+  if (!(await load(budget.state.month, { quiet: true }))) {
     throw new Error(budget.error ?? 'Gagal memuat data terbaru.');
   }
 }
@@ -115,7 +157,7 @@ export async function copyPlanToMonth(
 ): Promise<void> {
   const from = opts?.from ?? budget.state.month;
   await api.copyMonth(from, to, opts?.keepAmounts);
-  if (!(await load(to))) {
+  if (!(await load(to, { quiet: true }))) {
     throw new Error(budget.error ?? 'Gagal memuat bulan baru.');
   }
 }
@@ -128,7 +170,7 @@ export async function applyPlanSuggestion(s: PlanSuggestion): Promise<void> {
     ...s.variable.map((item) => ({ group: 'variable' as const, ...item }))
   ];
   await api.applyPlan({ month, items });
-  if (!(await load(month))) {
+  if (!(await load(month, { quiet: true }))) {
     throw new Error(budget.error ?? 'Gagal memuat data terbaru.');
   }
 }
@@ -175,12 +217,16 @@ export async function recordTransaction(input: {
       accountId: input.accountId,
       categoryId: input.categoryId,
       note: input.note,
-      pending: true
+      pending: true,
+      createdBy: auth.user?.id ?? undefined,
+      createdByName: auth.user ? (auth.user.name ?? auth.user.email) : undefined,
+      createdAt: new Date().toISOString()
     };
     enqueueOp({ id: uid(), type: 'create', tx: pending });
     if (inLoadedPeriod(occurredOn)) {
       budget.state = { ...budget.state, transactions: [pending, ...budget.state.transactions] };
       shiftAccount(pending.accountId, -pending.amount);
+      markTxNew(pending.id);
     }
     return pending;
   }
@@ -189,8 +235,9 @@ export async function recordTransaction(input: {
   if (inLoadedPeriod(saved.occurredOn)) {
     budget.state = { ...budget.state, transactions: [saved, ...budget.state.transactions] };
     shiftAccount(saved.accountId, -saved.amount);
+    markTxNew(saved.id);
   } else {
-    await load(budget.state.month);
+    await load(budget.state.month, { quiet: true });
   }
   return saved;
 }
@@ -202,7 +249,10 @@ export async function updateTransaction(id: string, patch: TxPatch): Promise<Tra
     ...prev,
     ...patch,
     note: patch.note === null ? undefined : (patch.note ?? prev.note),
-    categoryId: patch.categoryId === null ? undefined : (patch.categoryId ?? prev.categoryId)
+    categoryId: patch.categoryId === null ? undefined : (patch.categoryId ?? prev.categoryId),
+    editedBy: auth.user?.id,
+    editedByName: auth.user ? (auth.user.name ?? auth.user.email) : undefined,
+    editedAt: new Date().toISOString()
   };
   if (prev.pending) {
     // The create is still queued offline; queue the edit behind it.
@@ -263,12 +313,16 @@ export async function restoreTransaction(tx: Transaction): Promise<void> {
   if (budget.state.transactions.some((t) => t.id === restored.id)) return;
   budget.state = { ...budget.state, transactions: [restored, ...budget.state.transactions] };
   shiftAccount(restored.accountId, -restored.amount);
+  markTxNew(restored.id);
 }
 
 export async function syncPending(): Promise<boolean> {
   if (outbox.ops.length === 0) return false;
   const changed = await flushOutbox();
-  if (changed) await load(budget.state.month);
+  const created = [...outbox.createdIds];
+  if (changed && (await load(budget.state.month, { quiet: true }))) {
+    for (const id of created) markTxNew(id);
+  }
   return changed;
 }
 
@@ -279,7 +333,11 @@ export async function createAccount(input: {
   allocation?: number;
 }): Promise<Account> {
   const saved = await api.createAccount({ ...input, month: budget.state.month });
-  budget.state = { ...budget.state, accounts: [...budget.state.accounts, saved] };
+  budget.state = {
+    ...budget.state,
+    allocationManual: budget.state.allocationManual || (input.allocation ?? 0) > 0,
+    accounts: [...budget.state.accounts, saved]
+  };
   return saved;
 }
 
@@ -290,6 +348,7 @@ export async function updateAccount(
   await api.updateAccount(id, { ...input, month: budget.state.month });
   budget.state = {
     ...budget.state,
+    allocationManual: budget.state.allocationManual || input.allocation !== undefined,
     accounts: budget.state.accounts.map((a) => {
       if (a.id !== id) return a;
       const next = { ...a };
@@ -317,8 +376,8 @@ export async function setDefaultAccount(accountId: string | null): Promise<void>
   budget.state = { ...budget.state, defaultAccountId: res.accountId };
 }
 
-export async function createHousehold(name: string, starterPlan = false): Promise<void> {
-  await api.createHousehold(name, starterPlan);
+export async function createHousehold(name: string, sampleData = false): Promise<void> {
+  await api.createHousehold(name, sampleData);
   await load(budget.state.month);
 }
 
@@ -347,7 +406,7 @@ export async function setHouseholdCycleStartDay(id: string, day: number): Promis
       household: { ...budget.state.household, cycleStartDay: res.cycleStartDay }
     };
   }
-  if (!(await load(budget.state.month))) {
+  if (!(await load(budget.state.month, { quiet: true }))) {
     throw new Error(budget.error ?? 'Gagal memuat data terbaru.');
   }
 }

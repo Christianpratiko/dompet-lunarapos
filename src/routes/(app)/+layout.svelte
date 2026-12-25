@@ -1,8 +1,8 @@
 <script lang="ts">
   import '../styles/index.css';
-  import { onDestroy, onMount, setContext } from 'svelte';
+  import { onDestroy, onMount, setContext, tick } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { goto, preloadCode } from '$app/navigation';
+  import { goto, onNavigate, preloadCode } from '$app/navigation';
   import { navigating, page } from '$app/state';
   import { budget, load, retryLoad, syncPending } from '$lib/stores/budget.svelte';
   import { initOutbox, outbox } from '$lib/stores/outbox.svelte';
@@ -23,13 +23,15 @@
   import PlanApplySheet from '$lib/components/sheets/PlanApplySheet.svelte';
   import AccountSheet from '$lib/components/sheets/AccountSheet.svelte';
   import AccountEditSheet from '$lib/components/sheets/AccountEditSheet.svelte';
+  import SplitAllocationSheet from '$lib/components/sheets/SplitAllocationSheet.svelte';
   import FixedActualSheet from '$lib/components/sheets/FixedActualSheet.svelte';
   import EditTransactionSheet from '$lib/components/sheets/EditTransactionSheet.svelte';
   import MonthSheet from '$lib/components/sheets/MonthSheet.svelte';
   import FamilySheet from '$lib/components/sheets/FamilySheet.svelte';
   import InstallSheet from '$lib/components/sheets/InstallSheet.svelte';
   import OnboardingView from '$lib/components/views/OnboardingView.svelte';
-  import { prefersReducedMotion } from '$lib/motion';
+  import { DUR } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
   import { TABS, tabPath } from '$lib/tabs';
   import type { Shell } from '$lib/shell';
   import type { Category, CategoryGroup, PlanSuggestion, ReceiptSuggestion, Transaction } from '$lib/types';
@@ -52,6 +54,7 @@
   let planType = $state<CategoryGroup>('variable');
   let accountOpen = $state(false);
   let accountEditId = $state<string | null>(null);
+  let splitOpen = $state(false);
   let familyOpen = $state(false);
   let installOpen = $state(false);
   let installBusy = $state(false);
@@ -75,28 +78,94 @@
       aiOpen ||
       accountOpen ||
       accountEditId !== null ||
+      splitOpen ||
       fixedId !== '' ||
       editTx !== null ||
       monthOpen ||
       familyOpen ||
       installOpen
   );
-  const reducedMotion = prefersReducedMotion();
-  const skeletonMotion = { duration: reducedMotion ? 0 : 150 };
+  const skeletonMotion = $derived({ duration: motionPrefs.reduced ? 0 : DUR.fast });
 
   // Keyed view: tab switches enter vertically, month changes slide sideways in
   // the direction of travel. Computed before DOM updates so the keyed block
   // mounts with the right entering animation.
   let viewKey = $state(`${page.url.pathname}|${budget.state.month}`);
-  let viewAnim = $state<'route' | 'next' | 'prev'>('route');
+  let viewAnim = $state<'route' | 'next' | 'prev' | 'none'>('route');
+  let monthDir = $state<'next' | 'prev'>('next');
   let lastPath = page.url.pathname;
   let lastMonth = budget.state.month;
+
+  // Same-document View Transition for tab switches. While one is active the
+  // keyed view-stage skips its own route-in animation so the two effects don't
+  // double up; month slides are untouched.
+  const tabPaths = new Set(TABS.map((t) => t.path));
+  let vtActive = false;
+  let vtToken = 0;
+
+  onNavigate((navigation) => {
+    const from = navigation.from?.url;
+    const to = navigation.to?.url;
+    if (
+      !from ||
+      !to ||
+      from.pathname === to.pathname ||
+      from.origin !== to.origin ||
+      to.origin !== location.origin ||
+      !tabPaths.has(from.pathname) ||
+      !tabPaths.has(to.pathname)
+    ) {
+      return;
+    }
+    if (motionPrefs.reduced) return;
+    if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return;
+
+    const tabIndex = (pathname: string) => TABS.findIndex((t) => t.path === pathname);
+    const dir = tabIndex(to.pathname) >= tabIndex(from.pathname) ? 'forward' : 'back';
+    const root = document.documentElement;
+    const token = ++vtToken;
+    vtActive = true;
+    return new Promise<void>((resolve) => {
+      let transition: ViewTransition;
+      try {
+        root.dataset.vtKind = 'tab';
+        root.dataset.vtDir = dir;
+        transition = document.startViewTransition(async () => {
+          // Unblock SvelteKit so it swaps the DOM before the new snapshot is taken.
+          resolve();
+          await navigation.complete;
+        });
+      } catch {
+        delete root.dataset.vtKind;
+        delete root.dataset.vtDir;
+        if (vtToken === token) vtActive = false;
+        resolve();
+        return;
+      }
+      transition.finished
+        .catch(() => {})
+        .finally(() => {
+          if (vtToken === token) {
+            vtActive = false;
+            delete root.dataset.vtKind;
+            delete root.dataset.vtDir;
+          }
+        });
+      transition.updateCallbackDone.catch(() => {});
+    });
+  });
 
   $effect.pre(() => {
     const path = page.url.pathname;
     const month = data.month;
     if (path === lastPath && month === lastMonth) return;
-    viewAnim = path !== lastPath ? 'route' : month > lastMonth ? 'next' : 'prev';
+    if (path !== lastPath) {
+      viewAnim = vtActive ? 'none' : 'route';
+      vtActive = false;
+    } else {
+      viewAnim = month > lastMonth ? 'next' : 'prev';
+      monthDir = month > lastMonth ? 'next' : 'prev';
+    }
     lastPath = path;
     lastMonth = month;
     viewKey = `${path}|${month}`;
@@ -126,8 +195,9 @@
     openAccount: () => {
       accountOpen = true;
     },
-    openEditAccount: (accountId: string) => {
-      accountEditId = accountId;
+    openEditAccount: openEditAccountWithMotion,
+    openSplitAllocation: () => {
+      splitOpen = true;
     },
     isReloading: () => reloading,
     isInstallAvailable: () => showInstall,
@@ -137,6 +207,78 @@
   });
 
   setContext<Shell>('shell', shell);
+
+  // Shared-element View Transition: the active account card morphs into the
+  // edit sheet and back. Only one element carries the name at a time.
+  const SHARED_ACCOUNT_VT = 'account-card';
+
+  function accountCardEl(accountId: string): HTMLElement | null {
+    return document.querySelector<HTMLElement>(
+      `[data-account-id="${CSS.escape(accountId)}"] .acct-card`
+    );
+  }
+
+  function openEditAccountWithMotion(accountId: string) {
+    const card = accountCardEl(accountId);
+    if (motionPrefs.reduced || !card || typeof document.startViewTransition !== 'function') {
+      accountEditId = accountId;
+      return;
+    }
+    const root = document.documentElement;
+    root.dataset.vtKind = 'account';
+    card.style.viewTransitionName = SHARED_ACCOUNT_VT;
+    try {
+      const transition = document.startViewTransition(async () => {
+        card.style.viewTransitionName = '';
+        accountEditId = accountId;
+        await tick();
+      });
+      transition.finished
+        .catch(() => {})
+        .finally(() => {
+          card.style.viewTransitionName = '';
+          if (root.dataset.vtKind === 'account') delete root.dataset.vtKind;
+        });
+    } catch {
+      card.style.viewTransitionName = '';
+      delete root.dataset.vtKind;
+      accountEditId = accountId;
+    }
+  }
+
+  function closeEditAccountWithMotion() {
+    const id = accountEditId;
+    const card = id ? accountCardEl(id) : null;
+    if (
+      !id ||
+      !card ||
+      !data.accounts.some((a) => a.id === id) ||
+      motionPrefs.reduced ||
+      typeof document.startViewTransition !== 'function'
+    ) {
+      accountEditId = null;
+      return;
+    }
+    const root = document.documentElement;
+    root.dataset.vtKind = 'account';
+    try {
+      const transition = document.startViewTransition(async () => {
+        accountEditId = null;
+        await tick();
+        card.style.viewTransitionName = SHARED_ACCOUNT_VT;
+      });
+      transition.finished
+        .catch(() => {})
+        .finally(() => {
+          card.style.viewTransitionName = '';
+          if (root.dataset.vtKind === 'account') delete root.dataset.vtKind;
+        });
+    } catch {
+      card.style.viewTransitionName = '';
+      delete root.dataset.vtKind;
+      accountEditId = null;
+    }
+  }
 
   let cleanupOutbox: (() => void) | null = null;
   onDestroy(() => {
@@ -238,6 +380,7 @@
     clearAssistant();
     accountOpen = false;
     accountEditId = null;
+    splitOpen = false;
     monthOpen = false;
     if (page.url.pathname !== '/') goto('/', { replaceState: true });
   }
@@ -305,6 +448,7 @@
     {#if !budget.loaded || data.household}
       <AppHeader
         {monthText}
+        {monthDir}
         {isCurrentMonth}
         busy={budget.loading}
         monthOpen={monthOpen}
@@ -357,7 +501,7 @@
               class:route-in={viewAnim === 'route'}
               class:month-next={viewAnim === 'next'}
               class:month-prev={viewAnim === 'prev'}
-              out:fade={{ duration: reducedMotion ? 0 : 120 }}
+              out:fade={{ duration: motionPrefs.reduced || viewAnim === 'none' ? 0 : DUR.fast }}
             >
               {#if budget.error}
                 <div class="error-banner" role="alert">
@@ -412,7 +556,10 @@
       <AccountSheet onClose={() => (accountOpen = false)} onCreated={(a) => (shell.activeAccountId = a.id)} />
     {/if}
     {#if editAccount}
-      <AccountEditSheet account={editAccount} onClose={() => (accountEditId = null)} onDeleted={() => (shell.activeAccountId = null)} />
+      <AccountEditSheet account={editAccount} onClose={closeEditAccountWithMotion} onDeleted={() => (shell.activeAccountId = null)} />
+    {/if}
+    {#if splitOpen}
+      <SplitAllocationSheet onClose={() => (splitOpen = false)} />
     {/if}
     {#if fixedCat}
       <FixedActualSheet

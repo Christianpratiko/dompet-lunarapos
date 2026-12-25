@@ -50,18 +50,20 @@ export function planRouter(pool) {
       }
       const { rows } = await pool.query(
         `insert into transactions
-          (household_id, client_id, occurred_on, amount, account_id, category_id, note)
-         values ($1,$2,$3,$4,$5,$6,$7)
+          (household_id, client_id, occurred_on, amount, account_id, category_id, note, created_by)
+         values ($1,$2,$3,$4,$5,$6,$7,$8)
          on conflict (household_id, client_id) do update set
            occurred_on = excluded.occurred_on,
            amount = excluded.amount,
            account_id = excluded.account_id,
            category_id = excluded.category_id,
            note = excluded.note,
+           edited_by = excluded.created_by,
+           edited_at = now(),
            updated_at = now()
          where transactions.deleted_at is null
          returning *`,
-        [householdId, b.clientId, b.occurredOn, amount, b.accountId, b.categoryId ?? null, note || null]
+        [householdId, b.clientId, b.occurredOn, amount, b.accountId, b.categoryId ?? null, note || null, req.user.id]
       );
       if (!rows[0]) {
         const { rows: existing } = await pool.query(
@@ -123,10 +125,16 @@ export function planRouter(pool) {
       const fromSql = `from transactions t
         join accounts a on a.id = t.account_id
         left join categories c on c.id = t.category_id
+        left join users cu on cu.id = t.created_by
+        left join users eu on eu.id = t.edited_by
+        left join users du on du.id = t.deleted_by
         where ${where.join(' and ')}`;
       const [{ rows }, { rows: countRows }] = await Promise.all([
         pool.query(
-          `select t.*, a.name as account_name, c.name as category_name
+          `select t.*, a.name as account_name, c.name as category_name,
+                  coalesce(cu.name, cu.email) as created_by_name,
+                  coalesce(eu.name, eu.email) as edited_by_name,
+                  coalesce(du.name, du.email) as deleted_by_name
            ${fromSql}
            order by t.occurred_on desc, t.updated_at desc, t.id desc
            limit $${params.length + 1} offset $${params.length + 2}`,
@@ -137,7 +145,10 @@ export function planRouter(pool) {
       const transactions = rows.map((row) => ({
         ...toTx(row),
         accountName: row.account_name,
-        ...(row.category_name != null ? { categoryName: row.category_name } : {})
+        ...(row.category_name != null ? { categoryName: row.category_name } : {}),
+        createdByName: row.created_by_name ?? undefined,
+        editedByName: row.edited_by_name ?? undefined,
+        deletedByName: row.deleted_by_name ?? undefined
       }));
       res.json({ transactions, total: countRows[0].total });
     } catch (e) {
@@ -150,8 +161,8 @@ export function planRouter(pool) {
     try {
       if (!isUuid(req.params.id)) return res.status(404).end();
       const { rowCount } = await pool.query(
-        'update transactions set deleted_at = now(), updated_at = now() where id = $1 and household_id = $2 and deleted_at is null',
-        [req.params.id, req.household.id]
+        'update transactions set deleted_at = now(), deleted_by = $3, edited_by = $3, edited_at = now(), updated_at = now() where id = $1 and household_id = $2 and deleted_at is null',
+        [req.params.id, req.household.id, req.user.id]
       );
       res.status(rowCount ? 204 : 404).end();
     } catch (e) {
@@ -211,6 +222,9 @@ export function planRouter(pool) {
         sets.push(`note = $${params.length}`);
       }
 
+      params.push(req.user.id);
+      sets.push(`edited_by = $${params.length}`);
+      sets.push(`edited_at = now()`);
       sets.push('updated_at = now()');
       params.push(req.params.id, householdId);
       const { rows } = await pool.query(
@@ -231,7 +245,7 @@ export function planRouter(pool) {
     try {
       if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
       const { rows } = await pool.query(
-        `update transactions set deleted_at = null, updated_at = now()
+        `update transactions set deleted_at = null, deleted_by = null, updated_at = now()
          where id = $1 and household_id = $2 and deleted_at is not null
          returning *`,
         [req.params.id, req.household.id]
@@ -360,10 +374,10 @@ export function planRouter(pool) {
         [req.params.id, householdId, monthStart(month)]
       );
       await client.query(
-        `update transactions set deleted_at = now(), updated_at = now()
+        `update transactions set deleted_at = now(), deleted_by = $5, edited_by = $5, edited_at = now(), updated_at = now()
          where household_id = $1 and category_id = $2 and deleted_at is null
            and occurred_on >= $3::date and occurred_on < $4::date`,
-        [householdId, req.params.id, start, end]
+        [householdId, req.params.id, start, end, req.user.id]
       );
       await client.query(
         `update categories set archived = true
@@ -424,6 +438,17 @@ export function planRouter(pool) {
         [householdId, catRows[0].id, settlementClientId, start, end]
       );
       const otherSum = Math.round(Number(sumRows[0].other_sum) * 100) / 100;
+      // Unchecking a fixed line clears the whole month, including individual payments.
+      if (actual === 0) {
+        await client.query(
+          `update transactions set deleted_at = now(), deleted_by = $5, edited_by = $5, edited_at = now(), updated_at = now()
+           where household_id = $1 and category_id = $2 and deleted_at is null
+             and occurred_on >= $3::date and occurred_on < $4::date`,
+          [householdId, catRows[0].id, start, end, req.user.id]
+        );
+        await client.query('commit');
+        return res.json({ ok: true, actual: 0 });
+      }
       if (actual < otherSum) {
         await client.query('rollback');
         return res.status(400).json({ error: 'actual_below_recorded' });
@@ -432,9 +457,9 @@ export function planRouter(pool) {
 
       if (settlementAmount === 0) {
         await client.query(
-          `update transactions set deleted_at = now(), updated_at = now()
+          `update transactions set deleted_at = now(), deleted_by = $3, edited_by = $3, edited_at = now(), updated_at = now()
            where household_id = $1 and client_id = $2::uuid and deleted_at is null`,
-          [householdId, settlementClientId]
+          [householdId, settlementClientId, req.user.id]
         );
       } else {
         let accountId = req.body?.accountId ?? null;
@@ -474,8 +499,8 @@ export function planRouter(pool) {
           accountId = accRows[0].id;
         }
         await client.query(
-          `insert into transactions (household_id, client_id, occurred_on, amount, account_id, category_id, note)
-           values ($1, $2::uuid, $3::date, $4, $5, $6, $7)
+          `insert into transactions (household_id, client_id, occurred_on, amount, account_id, category_id, note, created_by)
+           values ($1, $2::uuid, $3::date, $4, $5, $6, $7, $8)
            on conflict (household_id, client_id) do update set
              occurred_on = excluded.occurred_on,
              amount = excluded.amount,
@@ -483,8 +508,11 @@ export function planRouter(pool) {
              category_id = excluded.category_id,
              note = excluded.note,
              deleted_at = null,
+             deleted_by = null,
+             edited_by = excluded.created_by,
+             edited_at = now(),
              updated_at = now()`,
-          [householdId, settlementClientId, start, settlementAmount, accountId, catRows[0].id, catRows[0].name]
+          [householdId, settlementClientId, start, settlementAmount, accountId, catRows[0].id, catRows[0].name, req.user.id]
         );
       }
       await client.query('commit');
@@ -591,8 +619,8 @@ export function planRouter(pool) {
         [budgetMonthId, householdId, monthStart(from)]
       );
       const { rowCount: accountBudgetLines } = await pool.query(
-        `insert into account_budgets (household_id, account_id, budget_month_id, allocation)
-         select $2, ab.account_id, $1, ${keepAmounts ? 'ab.allocation' : '0'}
+        `insert into account_budgets (household_id, account_id, budget_month_id, allocation, manual)
+         select $2, ab.account_id, $1, ${keepAmounts ? 'ab.allocation' : '0'}, ${keepAmounts ? 'ab.manual' : 'false'}
          from account_budgets ab
          join budget_months src on src.id = ab.budget_month_id
          join accounts a on a.id = ab.account_id
@@ -634,10 +662,12 @@ export function planRouter(pool) {
       }
       const txResult = await pool.query(
         `select t.id, t.occurred_on, t.amount, t.account_id, a.name as account_name,
-                t.category_id, c.name as category_name, t.note
+                t.category_id, c.name as category_name, t.note,
+                coalesce(cu.name, cu.email) as created_by_name
          from transactions t
          join accounts a on a.id = t.account_id
          left join categories c on c.id = t.category_id
+         left join users cu on cu.id = t.created_by
          where ${where.join(' and ')}
          order by t.occurred_on desc, t.updated_at desc, t.id desc`,
         params
@@ -654,18 +684,20 @@ export function planRouter(pool) {
         if (row.category_id != null) out.categoryId = row.category_id;
         if (row.category_name != null) out.categoryName = row.category_name;
         if (row.note != null) out.note = row.note;
+        if (row.created_by_name != null) out.createdByName = row.created_by_name;
         return out;
       });
 
       const csvField = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
-      const lines = ['tanggal,rekening,kategori,catatan,nominal'];
+      const lines = ['tanggal,rekening,kategori,catatan,nominal,diinput_oleh'];
       for (const t of transactions) {
         lines.push([
           csvField(t.occurredOn),
           csvField(t.accountName),
           csvField(t.categoryName ?? ''),
           csvField(t.note ?? ''),
-          csvField(String(Number(t.amount)))
+          csvField(String(Number(t.amount))),
+          csvField(t.createdByName ?? '')
         ].join(','));
       }
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');

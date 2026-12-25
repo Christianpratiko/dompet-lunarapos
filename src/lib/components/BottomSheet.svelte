@@ -1,21 +1,35 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
 
   let {
     label,
     onclose,
     tall = false,
+    viewTransitionName = '',
     children
-  }: { label: string; onclose: () => void; tall?: boolean; children: Snippet } = $props();
+  }: {
+    label: string;
+    onclose: () => void;
+    tall?: boolean;
+    viewTransitionName?: string;
+    children: Snippet;
+  } = $props();
 
   let sheetEl: HTMLElement | undefined = $state();
   let scrimEl: HTMLButtonElement | undefined = $state();
 
-  const reducedMotion = prefersReducedMotion();
-  const sheetMotion = { duration: reducedMotion ? 0 : 240, easing: easeAppleOut };
-  const scrimMotion = { duration: reducedMotion ? 0 : 180 };
+  const reducedMotion = $derived(motionPrefs.reduced);
+  // A shared-element transition owns the motion when the sheet participates.
+  const sharedEnter =
+    typeof document !== 'undefined' && document.documentElement.dataset.vtKind === 'account';
+  const sheetMotion = $derived({
+    duration: reducedMotion || sharedEnter ? 0 : DUR.med,
+    easing: easeAppleOut
+  });
+  const scrimMotion = $derived({ duration: reducedMotion ? 0 : DUR.fast });
 
   // Slide up while settling from a subtle scale, so the sheet feels connected
   // to the FAB. Once entered, transform is gone and drag-to-dismiss owns it.
@@ -34,6 +48,22 @@
   const DISMISS_DISTANCE = 90;
   const DISMISS_VELOCITY = 0.5; // px/ms, downward
   const INTERACTIVE_SELECTOR = 'button, input, select, textarea, a, [contenteditable="true"]';
+  const SPRING_EASE = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
+  const SPRING_MIN_MS = 160;
+  const SPRING_MAX_MS = 320;
+  // Upward overscroll: damped and capped so it reads as resistance, not travel.
+  const RUBBER_FACTOR = 0.15;
+  const RUBBER_MAX_PX = 6;
+
+  // Shorter when released with speed, longer for longer travel; clamped for a
+  // predictable settle. Reduced motion never animates.
+  function springDuration(distance: number, velocity: number) {
+    if (reducedMotion) return 0;
+    const distanceT = Math.min(1, distance / DISMISS_DISTANCE);
+    const speedT = Math.min(1, Math.abs(velocity) / 1.5);
+    const ms = SPRING_MIN_MS + (1 - speedT * 0.75) * distanceT * (SPRING_MAX_MS - SPRING_MIN_MS);
+    return Math.round(Math.max(SPRING_MIN_MS, Math.min(SPRING_MAX_MS, ms)));
+  }
 
   let dragPointerId: number | null = null;
   let dragStartY = 0;
@@ -56,7 +86,11 @@
     if (!sheetEl) return;
     sheetEl.style.removeProperty('transition');
     sheetEl.style.removeProperty('transform');
-    scrimEl?.style.removeProperty('--scrim-dim');
+    sheetEl.style.removeProperty('pointer-events');
+    if (scrimEl) {
+      scrimEl.style.removeProperty('transition');
+      scrimEl.style.removeProperty('opacity');
+    }
   }
 
   function detachDragListeners() {
@@ -98,10 +132,16 @@
 
   function onPointerMove(e: PointerEvent) {
     if (e.pointerId !== dragPointerId || !sheetEl) return;
-    const dy = Math.max(0, e.clientY - dragStartY);
-    dragOffset = dragBaseY + dy;
+    const rawDy = e.clientY - dragStartY;
+    const next = dragBaseY + rawDy;
+    // Rubber-band past the resting point instead of hard-clamping at 0.
+    dragOffset = next < 0 ? Math.max(-RUBBER_MAX_PX, next * RUBBER_FACTOR) : next;
     sheetEl.style.transform = `translateY(${dragOffset}px)`;
-    scrimEl?.style.setProperty('--scrim-dim', String(Math.max(0.15, 1 - dragOffset / 360)));
+    const dimmed = Math.max(0, dragOffset);
+    scrimEl?.style.setProperty(
+      'opacity',
+      String(Math.min(1, Math.max(0.15, 1 - dimmed / 360)))
+    );
   }
 
   function finishDrag(e: PointerEvent, cancelled: boolean) {
@@ -111,34 +151,44 @@
     if (!sheetEl) return;
 
     const elapsed = Math.max(1, performance.now() - dragStartTime);
-    const dy = dragOffset;
+    const dy = Math.max(0, dragOffset);
     const velocity = dy / elapsed;
     const shouldClose = !cancelled && (dy > DISMISS_DISTANCE || (velocity > DISMISS_VELOCITY && dy > 12));
 
     if (shouldClose) {
       // Finish the gesture by sliding the sheet off-screen, then unmount with
       // the exit transition disabled so it doesn't snap back to the top.
+      const duration = springDuration(dy, velocity);
       sheetEl.style.pointerEvents = 'none';
-      scrimEl?.style.setProperty('--scrim-dim', '0');
-      sheetEl.style.transition = 'transform var(--dur-med) var(--ease-out)';
+      if (scrimEl) {
+        scrimEl.style.transition = `opacity ${duration}ms ${SPRING_EASE}`;
+        scrimEl.style.opacity = '0';
+      }
+      sheetEl.style.transition = `transform ${duration}ms ${SPRING_EASE}`;
       sheetEl.style.transform = 'translateY(110%)';
+      clearSpring();
       springTimer = window.setTimeout(() => {
         springTimer = undefined;
         skipExit = true;
         onclose();
-      }, 240);
+      }, duration);
       return;
     }
 
-    scrimEl?.style.removeProperty('--scrim-dim');
-    if (dy > 1) {
-      sheetEl.style.transition = 'transform var(--dur-med) var(--ease-out)';
+    if (scrimEl) {
+      scrimEl.style.removeProperty('transition');
+      scrimEl.style.removeProperty('opacity');
+    }
+    if (Math.abs(dragOffset) > 0.5) {
+      const duration = springDuration(Math.abs(dragOffset), velocity);
+      sheetEl.style.transition = `transform ${duration}ms ${SPRING_EASE}`;
       sheetEl.style.transform = 'translateY(0)';
+      clearSpring();
       springTimer = window.setTimeout(() => {
         springTimer = undefined;
         sheetEl?.style.removeProperty('transition');
         sheetEl?.style.removeProperty('transform');
-      }, 260);
+      }, duration);
     } else {
       resetDragStyles();
     }
@@ -198,6 +248,7 @@
     type="button"
     class="scrim"
     aria-label="Tutup"
+    style:view-transition-name={viewTransitionName ? 'account-scrim' : undefined}
     onclick={onclose}
     bind:this={scrimEl}
     transition:fade={scrimMotion}
@@ -205,6 +256,7 @@
   <div
     class="sheet"
     class:tall
+    style:view-transition-name={viewTransitionName || undefined}
     role="dialog"
     aria-modal="true"
     aria-label={label}

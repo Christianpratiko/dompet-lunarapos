@@ -1,7 +1,8 @@
 <script lang="ts">
   import { fly } from 'svelte/transition';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
   import { addPlanItem } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { parseAmount } from '$lib/money';
@@ -9,7 +10,7 @@
   import type { CategoryGroup } from '$lib/types';
 
   let { type, onClose }: { type: CategoryGroup; onClose: () => void } = $props();
-  const reducedMotion = prefersReducedMotion();
+  const reducedMotion = $derived(motionPrefs.reduced);
 
   const title = $derived(
     type === 'income'
@@ -35,7 +36,7 @@
     try {
       await addPlanItem(type, trimmed, planned);
       onClose();
-      showToast(`${trimmed} ditambahkan`);
+      showToast('Pos ditambahkan');
     } catch (err) {
       error = err instanceof Error ? err.message : 'Gagal menyimpan pos.';
     } finally {
@@ -55,11 +56,11 @@
   </div>
   <form id="plan-item-form" class="sheet-body form-stack" onsubmit={submit} aria-busy={saving}>
     <div class="list-card form-card">
-      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, easing: easeAppleOut }}>
         <label for="plan-name">Nama Pos</label>
         <input id="plan-name" type="text" required placeholder="Nama pos" bind:value={name} />
       </div>
-      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 30, easing: easeAppleOut }}>
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS, easing: easeAppleOut }}>
         <label for="plan-amount">Target (Rp)</label>
         <input id="plan-amount" class="amount-field" type="text" inputmode="numeric" required placeholder="0" use:amountInput={{ value: amount, oninput: (v) => (amount = v) }} />
       </div>

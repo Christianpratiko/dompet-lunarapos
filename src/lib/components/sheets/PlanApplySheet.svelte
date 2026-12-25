@@ -2,7 +2,9 @@
   import { onDestroy } from 'svelte';
   import { fly } from 'svelte/transition';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
+  import { DUR, STAGGER_MS, easeAppleOut, takeMountIntro } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
   import { applyPlanSuggestion } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { formatNumber } from '$lib/money';
@@ -12,7 +14,8 @@
 
   let applying = $state(false);
   let applyError = $state('');
-  const reducedMotion = prefersReducedMotion();
+  const reducedMotion = $derived(motionPrefs.reduced);
+  const intro = takeMountIntro('plan-apply');
 
   const previewGroups = $derived([
     { key: 'income', title: 'Pemasukan', tone: 'green', items: suggestion.income },
@@ -68,21 +71,21 @@
         <section
           class="plan-preview-group"
           aria-label={group.title}
-          in:fly={{ y: 6, opacity: 0, duration: reducedMotion ? 0 : 220, delay: reducedMotion ? 0 : gi * 60, easing: easeAppleOut }}
+          in:fly={{ y: 6, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : gi * STAGGER_MS * 2, easing: easeAppleOut }}
         >
           <div class="plan-preview-head">
             <h3>{group.title}</h3>
-            <span class="plan-preview-total {group.tone}">Rp {formatNumber(groupTotal(group.items))}</span>
+            <span class="plan-preview-total {group.tone}">Rp <AnimatedNumber animateOnMount={intro} value={groupTotal(group.items)} /></span>
           </div>
           {#if group.items.length}
             <div class="list-card">
               {#each group.items as item, i (i)}
                 <div
                   class="plan-preview-row"
-                  in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : gi * 60 + Math.min(i, 6) * 25, easing: easeAppleOut }}
+                  in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : gi * STAGGER_MS * 2 + Math.min(i, 6) * STAGGER_MS, easing: easeAppleOut }}
                 >
                   <span class="plan-preview-name">{item.name}</span>
-                  <span class="plan-preview-amount money">Rp {formatNumber(item.amount)}</span>
+                  <span class="plan-preview-amount money">Rp <AnimatedNumber value={item.amount} /></span>
                 </div>
               {/each}
             </div>

@@ -1,46 +1,131 @@
 import { Router } from 'express';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { requestOrigin, requireUser as makeRequireUser, userFromRequest } from './auth.mjs';
 import { ensureBudgetMonth, isUuid, monthStart, todayJakarta } from './db.mjs';
 
 const DEFAULT_ACCOUNT = 'Tunai';
 
-const STARTER_PLAN = [
-  ['income', 'Gaji'],
-  ['fixed', 'Tempat Tinggal'],
-  ['fixed', 'Langganan'],
-  ['variable', 'Makan'],
-  ['variable', 'Transportasi'],
-  ['variable', 'Belanja']
+const SAMPLE_ACCOUNTS = [
+  { name: 'Bank', kind: 'bank', color: 'blue' },
+  { name: 'E-wallet', kind: 'ewallet', color: 'teal' },
+  { name: 'Tabungan', kind: 'savings', color: 'violet' }
 ];
 
-/** Seeds the generic starter categories and zero plan for the current month, in one transaction on `client`. */
-async function seedStarterPlan(client, householdId) {
-  const month = todayJakarta().slice(0, 7);
-  const groupKinds = [];
-  const names = [];
-  const sortOrders = [];
-  const counts = new Map();
-  for (const [group, name] of STARTER_PLAN) {
-    const sortOrder = counts.get(group) ?? 0;
-    counts.set(group, sortOrder + 1);
-    groupKinds.push(group);
-    names.push(name);
-    sortOrders.push(sortOrder);
-  }
-  const { rows: cats } = await client.query(
+const SAMPLE_CATEGORIES = [
+  { group_kind: 'income', name: 'Gaji', sort_order: 0, planned: 8500000 },
+  { group_kind: 'fixed', name: 'Tempat Tinggal', sort_order: 0, planned: 2500000 },
+  { group_kind: 'fixed', name: 'Listrik & Air', sort_order: 1, planned: 450000 },
+  { group_kind: 'fixed', name: 'Internet', sort_order: 2, planned: 350000 },
+  { group_kind: 'fixed', name: 'Langganan', sort_order: 3, planned: 150000 },
+  { group_kind: 'variable', name: 'Makan', sort_order: 0, planned: 1800000 },
+  { group_kind: 'variable', name: 'Transportasi', sort_order: 1, planned: 600000 },
+  { group_kind: 'variable', name: 'Belanja', sort_order: 2, planned: 1000000 },
+  { group_kind: 'variable', name: 'Hiburan', sort_order: 3, planned: 400000 },
+  { group_kind: 'variable', name: 'Kesehatan', sort_order: 4, planned: 300000 },
+  { group_kind: 'variable', name: 'Pendidikan', sort_order: 5, planned: 250000 }
+];
+
+const SAMPLE_ALLOCATIONS = [
+  { account: 'Tunai', allocation: 1500000 },
+  { account: 'Bank', allocation: 4500000 },
+  { account: 'E-wallet', allocation: 1000000 },
+  { account: 'Tabungan', allocation: 800000 }
+];
+
+// [day of month, account, category, amount, note]
+const SAMPLE_TRANSACTIONS = [
+  [2, 'Bank', 'Tempat Tinggal', 2500000, 'Sewa rumah'],
+  [3, 'Tunai', 'Makan', 350000, 'Belanja dapur bulanan'],
+  [4, 'E-wallet', 'Makan', 45000, 'Kopi'],
+  [4, 'E-wallet', 'Transportasi', 25000, 'Ojek online'],
+  [5, 'Bank', 'Listrik & Air', 420000, 'Token listrik'],
+  [5, 'Bank', 'Internet', 350000, 'Wifi bulanan'],
+  [6, 'Bank', 'Langganan', 54000, 'Musik streaming'],
+  [6, 'E-wallet', 'Makan', 52000, 'Makan siang'],
+  [7, 'Bank', 'Transportasi', 300000, 'Bensin'],
+  [8, 'Bank', 'Langganan', 99000, 'Film streaming'],
+  [9, 'Bank', 'Belanja', 350000, 'Baju anak'],
+  [10, 'Tunai', 'Makan', 280000, 'Pasar mingguan'],
+  [12, 'E-wallet', 'Transportasi', 30000, 'Kereta'],
+  [13, 'Tunai', 'Hiburan', 120000, 'Nonton bioskop'],
+  [15, 'Tabungan', 'Pendidikan', 150000, 'Buku sekolah'],
+  [16, 'Bank', 'Belanja', 240000, 'Perlengkapan rumah'],
+  [18, 'E-wallet', 'Makan', 68000, 'Makan malam'],
+  [20, 'Bank', 'Kesehatan', 180000, 'Vitamin'],
+  [22, 'Tunai', 'Transportasi', 45000, 'Taksi'],
+  [24, 'Bank', 'Hiburan', 150000, 'Konser'],
+  [26, 'Tunai', 'Makan', 210000, 'Belanja pasar'],
+  [28, 'Tabungan', 'Pendidikan', 100000, 'Kursus anak']
+];
+
+/** Seeds a full example month (accounts, categories, plan, allocations, transactions) in a handful of batched statements. */
+async function seedSampleData(client, householdId) {
+  const today = todayJakarta();
+  const month = today.slice(0, 7);
+  const todayDay = Number(today.slice(8, 10));
+  const budgetMonthId = await ensureBudgetMonth(client, householdId, monthStart(month));
+
+  const { rows: insertedAccounts } = await client.query(
+    `insert into accounts (household_id, name, kind, color)
+     select $1::uuid, v.name, v.kind, v.color
+     from json_to_recordset($2::json) as v(name text, kind text, color text)
+     returning name, id`,
+    [householdId, JSON.stringify(SAMPLE_ACCOUNTS)]
+  );
+  const { rows: [defaultAccount] } = await client.query(
+    "select id from accounts where household_id = $1 and name = $2 and archived = false limit 1",
+    [householdId, DEFAULT_ACCOUNT]
+  );
+  const accountIds = new Map(insertedAccounts.map((a) => [a.name, a.id]));
+  if (defaultAccount) accountIds.set(DEFAULT_ACCOUNT, defaultAccount.id);
+
+  const { rows: insertedCats } = await client.query(
     `insert into categories (household_id, group_kind, name, sort_order)
      select $1::uuid, v.group_kind, v.name, v.sort_order
-     from unnest($2::text[], $3::text[], $4::int[]) as v(group_kind, name, sort_order)
-     returning id`,
-    [householdId, groupKinds, names, sortOrders]
+     from json_to_recordset($2::json) as v(group_kind text, name text, sort_order int)
+     returning name, id`,
+    [householdId, JSON.stringify(SAMPLE_CATEGORIES.map(({ group_kind, name, sort_order }) => ({ group_kind, name, sort_order })))]
   );
-  const budgetMonthId = await ensureBudgetMonth(client, householdId, monthStart(month));
+  const categoryIds = new Map(insertedCats.map((c) => [c.name, c.id]));
+
   await client.query(
     `insert into budget_lines (budget_month_id, category_id, planned)
-     select $1::uuid, c, 0 from unnest($2::uuid[]) as c
+     select $1::uuid, v.category_id, v.planned
+     from unnest($2::uuid[], $3::numeric[]) as v(category_id, planned)
      on conflict (budget_month_id, category_id) do update set planned = excluded.planned`,
-    [budgetMonthId, cats.map((c) => c.id)]
+    [
+      budgetMonthId,
+      SAMPLE_CATEGORIES.map((c) => categoryIds.get(c.name)),
+      SAMPLE_CATEGORIES.map((c) => c.planned)
+    ]
+  );
+
+  await client.query(
+    `insert into account_budgets (household_id, account_id, budget_month_id, allocation)
+     select $1::uuid, v.account_id, $2::uuid, v.allocation
+     from unnest($3::uuid[], $4::numeric[]) as v(account_id, allocation)
+     on conflict (account_id, budget_month_id) do update set allocation = excluded.allocation`,
+    [
+      householdId,
+      budgetMonthId,
+      SAMPLE_ALLOCATIONS.map((a) => accountIds.get(a.account)),
+      SAMPLE_ALLOCATIONS.map((a) => a.allocation)
+    ]
+  );
+
+  const txRows = SAMPLE_TRANSACTIONS.map(([day, account, category, amount, note]) => ({
+    client_id: randomUUID(),
+    occurred_on: `${month}-${String(Math.min(day, todayDay)).padStart(2, '0')}`,
+    amount,
+    account_id: accountIds.get(account),
+    category_id: categoryIds.get(category),
+    note
+  }));
+  await client.query(
+    `insert into transactions (household_id, client_id, occurred_on, amount, account_id, category_id, note)
+     select $1::uuid, v.client_id, v.occurred_on, v.amount, v.account_id, v.category_id, v.note
+     from json_to_recordset($2::json) as v(client_id uuid, occurred_on date, amount numeric, account_id uuid, category_id uuid, note text)`,
+    [householdId, JSON.stringify(txRows)]
   );
 }
 
@@ -64,7 +149,8 @@ async function insertHousehold(client, userId, name) {
 export async function ensureUserHousehold(pool, user) {
   // One round trip: the membership and the user's active pointer come from the same row.
   const { rows: [membership] } = await pool.query(
-    `select h.id, h.name, h.cycle_start_day, hm.role, u.active_household_id
+    `select h.id, h.name, h.cycle_start_day, hm.role, u.active_household_id,
+            (select count(*)::int from household_members m where m.household_id = hm.household_id) as member_count
      from household_members hm
      join households h on h.id = hm.household_id
      join users u on u.id = hm.user_id
@@ -88,7 +174,8 @@ export async function ensureUserHousehold(pool, user) {
     id: membership.id,
     name: membership.name,
     role: membership.role,
-    cycleStartDay: Number(membership.cycle_start_day) || 1
+    cycleStartDay: Number(membership.cycle_start_day) || 1,
+    memberCount: Number(membership.member_count) || 0
   };
 }
 
@@ -152,6 +239,7 @@ export function householdsRouter(pool) {
           name: h.name,
           role: h.role,
           cycleStartDay: Number(h.cycle_start_day) || 1,
+          memberCount: (membersBy.get(h.id) ?? []).length,
           members: membersBy.get(h.id) ?? []
         }))
       });
@@ -174,10 +262,10 @@ export function householdsRouter(pool) {
         return res.status(409).json({ error: 'already_in_household' });
       }
       const h = await insertHousehold(client, req.user.id, name);
-      if (req.body?.starterPlan === true) await seedStarterPlan(client, h.id);
+      if (req.body?.sampleData === true) await seedSampleData(client, h.id);
       await client.query('update users set active_household_id = $1 where id = $2', [h.id, req.user.id]);
       await client.query('commit');
-      res.status(201).json({ id: h.id, name: h.name, role: 'owner', cycleStartDay: Number(h.cycle_start_day) || 1 });
+      res.status(201).json({ id: h.id, name: h.name, role: 'owner', cycleStartDay: Number(h.cycle_start_day) || 1, memberCount: 1 });
     } catch (e) {
       await client.query('rollback');
       if (e.code === '23505') return res.status(409).json({ error: 'already_in_household' });

@@ -2,7 +2,9 @@
   import { onDestroy, untrack } from 'svelte';
   import { fly } from 'svelte/transition';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
+  import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
   import { budget, recordTransaction } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { byGroup } from '$lib/budget';
@@ -109,7 +111,7 @@
   let saving = $state(false);
   let saved = $state(false);
 
-  const reducedMotion = prefersReducedMotion();
+  const reducedMotion = $derived(motionPrefs.reduced);
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
   let destroyed = false;
   onDestroy(() => {
@@ -165,7 +167,7 @@
       closeTimer = setTimeout(() => {
         closeTimer = null;
         finish();
-      }, 260);
+      }, DUR.med);
     } catch (err) {
       addError = err instanceof Error ? err.message : 'Gagal menyimpan';
       saving = false;
@@ -186,7 +188,7 @@
     {#if suggestion}
       <p class="ai-prefill-note">Periksa isian sebelum menyimpan.</p>
     {:else if recentEntries.length > 0}
-      <div class="recent-block" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
+      <div class="recent-block" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, easing: easeAppleOut }}>
         <span class="field-label" id="tx-recent-label">Catat lagi</span>
         <div class="recent-chips" role="group" aria-labelledby="tx-recent-label">
           {#each recentEntries as entry (entry.key)}
@@ -197,14 +199,14 @@
               onclick={() => applyRecent(entry)}
             >
               <span class="recent-chip-name">{entry.categoryName}</span>
-              <span class="recent-chip-amount">Rp {formatNumber(entry.amount)}</span>
+              <span class="recent-chip-amount">Rp <AnimatedNumber value={entry.amount} /></span>
             </button>
           {/each}
         </div>
       </div>
     {/if}
 
-    <div in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
+    <div in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, easing: easeAppleOut }}>
       <span class="field-label" id="tx-source-label">Sumber Dana</span>
       <div class="source-pills" role="radiogroup" aria-labelledby="tx-source-label">
         {#each sources as src (src.id)}
@@ -219,7 +221,7 @@
     </div>
 
     <div class="list-card form-card">
-      <div class="form-row amount-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 30, easing: easeAppleOut }}>
+      <div class="form-row amount-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS, easing: easeAppleOut }}>
         <label for="tx-amount">Nominal</label>
         <div class="amount-input-wrap">
           <span class="rp-big" aria-hidden="true">Rp</span>
@@ -229,7 +231,7 @@
         </div>
       </div>
 
-      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 50, easing: easeAppleOut }}>
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 2, easing: easeAppleOut }}>
         <label for="tx-category">Pos Anggaran</label>
         <select id="tx-category" bind:value={addCategory}>
           {#if fixedExpenses.length > 0}
@@ -252,12 +254,12 @@
         </select>
       </div>
 
-      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 70, easing: easeAppleOut }}>
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 3, easing: easeAppleOut }}>
         <label for="tx-note">Catatan</label>
         <input id="tx-note" type="text" placeholder="Keterangan (opsional)" bind:value={addNote} />
       </div>
 
-      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 90, easing: easeAppleOut }}>
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 4, easing: easeAppleOut }}>
         <label for="tx-date">Tanggal</label>
         <input id="tx-date" type="date" bind:value={addDate} min={bounds.start} max={periodEnd} />
       </div>

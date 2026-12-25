@@ -50,3 +50,26 @@ export function prefersReducedMotion(): boolean {
     matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 }
+
+/** Shared duration tokens (ms). Mirrors the CSS --dur-* scale in app.css. */
+export const DUR = {
+  fast: 150,
+  med: 240,
+  slow: 300
+} as const;
+
+/** Step between staggered rows when a list is updated in place. */
+export const STAGGER_MS = 30;
+
+const mountedIntros = new Set<string>();
+
+/**
+ * True only the first time a surface mounts in this app session, so count-up
+ * intros replay after a full reload, not on every bottom-tab switch.
+ */
+export function takeMountIntro(key: string): boolean {
+  if (typeof window === 'undefined') return false;
+  if (mountedIntros.has(key)) return false;
+  mountedIntros.add(key);
+  return true;
+}

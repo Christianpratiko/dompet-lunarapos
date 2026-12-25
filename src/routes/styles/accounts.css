@@ -105,13 +105,15 @@
   }
   .acct-dot::before {
     content: '';
-    width: 6px;
+    width: 18px;
     height: 6px;
     border-radius: var(--radius-pill);
     background: var(--border);
-    transition: width 200ms var(--ease-out), background-color 200ms var(--ease-out);
+    transform: scaleX(0.3333);
+    transform-origin: center;
+    transition: transform var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
   }
-  .acct-dot.active::before { width: 18px; background: var(--accent); }
+  .acct-dot.active::before { transform: scaleX(1); background: var(--accent); }
   @media (prefers-reduced-motion: reduce) {
     .acct-card:not(.active) { opacity: 0.85; }
     .acct-card { transform: none; transition: none; }

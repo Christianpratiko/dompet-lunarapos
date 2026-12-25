@@ -3,12 +3,15 @@
   import BottomSheet from '$lib/components/BottomSheet.svelte';
   import { fade, fly } from 'svelte/transition';
   import { flip } from 'svelte/animate';
-  import { budget, removeTransaction, restoreTransaction } from '$lib/stores/budget.svelte';
+  import { recentTxIds, budget, removeTransaction, restoreTransaction } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
+  import { auth } from '$lib/stores/auth.svelte';
+  import { api } from '$lib/api';
   import { categoryProgress } from '$lib/budget';
-  import { formatNumber, shortDate } from '$lib/money';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
-  import type { Category, Transaction } from '$lib/types';
+  import { formatNumber, shortDate, txActors } from '$lib/money';
+  import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
+  import type { Category, HouseholdMember, Transaction } from '$lib/types';
 
   let {
     category,
@@ -25,10 +28,37 @@
   const progress = $derived(categoryProgress(budget.state, category));
   const variance = $derived(progress.variance);
   const transactions = $derived(progress.transactions);
-  const reducedMotion = prefersReducedMotion();
-  const rowMotion = { duration: reducedMotion ? 0 : 180, easing: easeAppleOut };
-  const rowOutMotion = { duration: reducedMotion ? 0 : 150, easing: easeAppleOut };
-  const rowFlip = { duration: reducedMotion ? 0 : 220, easing: easeAppleOut };
+  const rowMotion = $derived({ duration: motionPrefs.reduced ? 0 : DUR.med, easing: easeAppleOut });
+  const rowOutMotion = $derived({ duration: motionPrefs.reduced ? 0 : DUR.fast, easing: easeAppleOut });
+  const rowFlip = $derived({ duration: motionPrefs.reduced ? 0 : DUR.med, easing: easeAppleOut });
+
+  let members = $state<HouseholdMember[] | null>(null);
+  $effect(() => {
+    let cancelled = false;
+    void api
+      .households()
+      .then((res) => {
+        if (cancelled) return;
+        const active = res.households.find((h) => h.id === res.activeId) ?? res.households[0];
+        members = active?.members ?? [];
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  function actorLabel(actor: { name: string; you: boolean }): string {
+    return actor.you ? 'Anda' : actor.name;
+  }
+
+  function rowMeta(tx: Transaction): string {
+    const actors = txActors(tx, members, auth.user?.id ?? null);
+    const parts: string[] = [];
+    if (actors.created) parts.push(actorLabel(actors.created));
+    if (actors.edited && actors.edited.id !== actors.created?.id) parts.push(`Diedit ${actorLabel(actors.edited)}`);
+    return parts.join(' · ');
+  }
 
   async function undoDelete(removed: Transaction) {
     try {
@@ -69,7 +99,8 @@
       {#each transactions as tx, i (tx.id)}
         <div
           class="row"
-          in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: reducedMotion ? 0 : Math.min(i, 4) * 30 }}
+          class:new-row={recentTxIds.ids.includes(tx.id)}
+          in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: motionPrefs.reduced ? 0 : Math.min(i, 4) * STAGGER_MS }}
           out:fade={rowOutMotion}
           animate:flip={rowFlip}
         >
@@ -86,10 +117,13 @@
               {:else}
                 {shortDate(tx.occurredOn)}
               {/if}
+              {#if rowMeta(tx)}
+                · {rowMeta(tx)}
+              {/if}
             </span>
           </button>
           <div class="row-right inline">
-            <span class="row-amount">−Rp {formatNumber(tx.amount)}</span>
+            <span class="row-amount">−Rp <AnimatedNumber value={tx.amount} /></span>
             <button type="button" class="x-btn" aria-label="Hapus transaksi" onclick={() => deleteTx(tx)}>✕</button>
           </div>
         </div>

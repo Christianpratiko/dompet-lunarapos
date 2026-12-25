@@ -1,11 +1,14 @@
 <script lang="ts">
   import { fade, fly } from 'svelte/transition';
   import { confirmDialog, closeConfirm, runConfirm } from '$lib/stores/confirm.svelte';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
 
-  const reducedMotion = prefersReducedMotion();
-  const sheetMotion = { duration: reducedMotion ? 0 : 220, easing: easeAppleOut };
-  const scrimMotion = { duration: reducedMotion ? 0 : 180 };
+  const sheetMotion = $derived({
+    duration: motionPrefs.reduced ? 0 : DUR.med,
+    easing: easeAppleOut
+  });
+  const scrimMotion = $derived({ duration: motionPrefs.reduced ? 0 : DUR.fast });
 
   function onKeydown(e: KeyboardEvent) {
     if (confirmDialog.open && e.key === 'Escape') {

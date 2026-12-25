@@ -34,7 +34,6 @@
     padding: 0 4px;
   }
   .section-head h2, .section-head h3 { font-size: 0.8125rem; font-weight: 600; letter-spacing: 0; }
-  .overlay-head { align-items: center; }
   .soft-link-btn {
     border: 0;
     background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -43,14 +42,14 @@
     font-size: 0.75rem;
     font-weight: 600;
   }
-  .primary-btn, .small-primary {
+  .primary-btn {
     border: 0;
     background: var(--accent);
     color: #fff;
     font-weight: 600;
     border-radius: var(--radius-pill);
   }
-  .primary-btn:disabled, .small-primary:disabled, .danger-btn:disabled, .soft-link-btn:disabled {
+  .primary-btn:disabled, .danger-btn:disabled, .soft-link-btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
     transform: none;
@@ -68,7 +67,6 @@
     font-size: 0.875rem;
     font-weight: 600;
   }
-  .small-primary { padding: 8px 12px; font-size: 0.6875rem; flex: none; }
   .ghost-pill {
     border: 1px solid color-mix(in srgb, var(--fg) 6%, transparent);
     background: var(--bg);
@@ -110,7 +108,7 @@
     flex: none;
   }
   @media (prefers-reduced-motion: no-preference) {
-    :is(.soft-link-btn, .ghost-pill, .small-primary, .primary-btn, .danger-btn, .green-pill, .x-btn):not(:disabled) {
+    :is(.soft-link-btn, .ghost-pill, .primary-btn, .danger-btn, .green-pill, .x-btn):not(:disabled) {
       transition:
         background-color var(--dur-fast) var(--ease-out),
         color var(--dur-fast) var(--ease-out),

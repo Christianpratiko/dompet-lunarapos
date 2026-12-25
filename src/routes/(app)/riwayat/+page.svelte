@@ -2,11 +2,14 @@
   import { getContext, onDestroy, untrack } from 'svelte';
   import { fade, fly } from 'svelte/transition';
   import { flip } from 'svelte/animate';
+  import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import { api } from '$lib/api';
-  import { budget } from '$lib/stores/budget.svelte';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
-  import { formatNumber, shortDate } from '$lib/money';
-  import type { HistoryTransaction } from '$lib/types';
+  import { budget, recentTxIds } from '$lib/stores/budget.svelte';
+  import { auth } from '$lib/stores/auth.svelte';
+  import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
+  import { formatNumber, shortDate, txActors } from '$lib/money';
+  import type { HistoryTransaction, HouseholdMember } from '$lib/types';
   import type { Shell } from '$lib/shell';
 
   const shell = getContext<Shell>('shell');
@@ -26,12 +29,42 @@
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
   const PAGE = 50;
-  const reducedMotion = prefersReducedMotion();
-  const rowMotion = { duration: reducedMotion ? 0 : 180, easing: easeAppleOut };
-  const rowOutMotion = { duration: reducedMotion ? 0 : 150, easing: easeAppleOut };
-  const rowFlip = { duration: reducedMotion ? 0 : 220, easing: easeAppleOut };
+  const rowMotion = $derived({
+    duration: motionPrefs.reduced ? 0 : DUR.med,
+    easing: easeAppleOut
+  });
+  const rowOutMotion = $derived({
+    duration: motionPrefs.reduced ? 0 : DUR.fast,
+    easing: easeAppleOut
+  });
+  const rowFlip = $derived({
+    duration: motionPrefs.reduced ? 0 : DUR.med,
+    easing: easeAppleOut
+  });
   const accounts = $derived(budget.state.accounts);
   const categories = $derived(budget.state.categories);
+
+  let members = $state<HouseholdMember[] | null>(null);
+  $effect(() => {
+    let cancelled = false;
+    void api
+      .households()
+      .then((res) => {
+        if (cancelled) return;
+        const active = res.households.find((h) => h.id === res.activeId) ?? res.households[0];
+        members = active?.members ?? [];
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  function actorName(row: HistoryTransaction): string {
+    const actor = txActors(row, members, auth.user?.id ?? null).created;
+    if (!actor) return '';
+    return actor.you ? 'Anda' : actor.name;
+  }
 
   function monthEnd(month: string): string {
     const [y, m] = month.split('-').map(Number);
@@ -168,7 +201,8 @@
       {#each rows as row, i (row.id)}
         <div
           class="row"
-          in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: reducedMotion ? 0 : Math.min(i, 4) * 30 }}
+          class:new-row={recentTxIds.ids.includes(row.id)}
+          in:fly={{ y: 4, opacity: 0, ...rowMotion, delay: motionPrefs.reduced ? 0 : Math.min(i, 4) * STAGGER_MS }}
           out:fade={rowOutMotion}
           animate:flip={rowFlip}
         >
@@ -179,10 +213,10 @@
             onclick={() => shell.openEditTx(row)}
           >
             <span class="row-title">{row.note || row.categoryName || 'Pengeluaran'}</span>
-            <span class="row-sub">{shortDate(row.occurredOn)} · {row.accountName}{row.categoryName ? ` · ${row.categoryName}` : ''}</span>
+            <span class="row-sub">{shortDate(row.occurredOn)} · {row.accountName}{row.categoryName ? ` · ${row.categoryName}` : ''}{actorName(row) ? ` · ${actorName(row)}` : ''}</span>
           </button>
           <div class="row-right inline">
-            <span class="row-amount">−Rp {formatNumber(row.amount)}</span>
+            <span class="row-amount">−Rp <AnimatedNumber value={row.amount} /></span>
           </div>
         </div>
       {:else}

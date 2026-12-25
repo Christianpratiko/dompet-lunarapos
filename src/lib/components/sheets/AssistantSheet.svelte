@@ -7,9 +7,10 @@
   import { todayISO } from '$lib/money';
   import { fileToImageDataUrl } from '$lib/image';
   import { fly } from 'svelte/transition';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
   import type { AiChatResponse, PlanSuggestion, ReceiptSuggestion } from '$lib/types';
-  const reducedMotion = prefersReducedMotion();
+  const reducedMotion = $derived(motionPrefs.reduced);
 
   let {
     onClose,
@@ -75,6 +76,18 @@
     void sendAssistant(
       {
         text: 'Buat ringkasan anggaran bulan ini.',
+        month: budget.state.month,
+        today: todayISO()
+      },
+      handleResult
+    );
+  }
+
+  function quickPacing() {
+    if (busy) return;
+    void sendAssistant(
+      {
+        text: 'Berapa sisa aman belanja per hari?',
         month: budget.state.month,
         today: todayISO()
       },
@@ -156,6 +169,9 @@
           Ceritakan pengeluaran, susun rencana bulanan, atau minta ringkasan. Bisa juga kirim foto struk.
         </p>
         <div class="assistant-chips">
+          <button type="button" class="assistant-chip" onclick={quickPacing} disabled={busy}>
+            Sisa aman per hari
+          </button>
           <button type="button" class="assistant-chip" onclick={quickSummary} disabled={busy}>
             Ringkasan bulan ini
           </button>
@@ -170,7 +186,7 @@
     {:else}
       {#each assistant.messages as msg (msg.id)}
         {#if msg.role === 'user'}
-          <div class="chat-row user" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
+          <div class="chat-row user" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, easing: easeAppleOut }}>
             <div class="chat-bubble-wrap user">
               <div class="chat-bubble user">
                 {#if msg.image}
@@ -195,7 +211,7 @@
             </div>
           </div>
         {:else}
-          <div class="chat-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
+          <div class="chat-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, easing: easeAppleOut }}>
             <div class="chat-bubble-wrap">
               <div
                 class="chat-bubble assistant"
@@ -229,7 +245,7 @@
         {/if}
       {/each}
       {#if assistant.busy}
-        <div class="chat-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, easing: easeAppleOut }}>
+        <div class="chat-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, easing: easeAppleOut }}>
           <div class="chat-bubble assistant chat-typing">
             <span class="spinner" aria-hidden="true"></span>
             Menganalisa…
@@ -266,7 +282,7 @@
       id="assistant-input"
       class="assistant-input"
       rows="1"
-      placeholder="Tulis pengeluaran, rencana, atau minta ringkasan…"
+      placeholder="Tulis pesan…"
       bind:this={inputEl}
       bind:value={draft}
       onkeydown={handleKeydown}

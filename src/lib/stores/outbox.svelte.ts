@@ -2,7 +2,7 @@ import type { BudgetState, Transaction } from '../types';
 import { api, NetworkError } from '../api';
 import { periodOf } from '../money';
 
-export type OutboxOp =
+type OutboxOp =
   | { id: string; type: 'create'; tx: Transaction }
   | { id: string; type: 'update'; txId: string; next: Transaction; prev: Transaction }
   | { id: string; type: 'delete'; txId: string; prev: Transaction };
@@ -35,9 +35,10 @@ function persist(): void {
   }
 }
 
-export const outbox = $state<{ ops: OutboxOp[]; flushing: boolean }>({
+export const outbox = $state<{ ops: OutboxOp[]; flushing: boolean; createdIds: string[] }>({
   ops: loadPersisted(),
-  flushing: false
+  flushing: false,
+  createdIds: []
 });
 
 export function enqueueOp(op: OutboxOp): void {
@@ -56,6 +57,7 @@ export function removeOps(predicate: (op: OutboxOp) => boolean): void {
 export async function flushOutbox(): Promise<boolean> {
   if (outbox.flushing || outbox.ops.length === 0) return false;
   outbox.flushing = true;
+  outbox.createdIds = [];
   let succeeded = false;
   try {
     while (outbox.ops.length > 0) {
@@ -63,7 +65,7 @@ export async function flushOutbox(): Promise<boolean> {
       let rejected = false;
       try {
         if (op.type === 'create') {
-          await api.createTx({
+          const saved = await api.createTx({
             clientId: op.tx.id,
             occurredOn: op.tx.occurredOn,
             amount: op.tx.amount,
@@ -71,6 +73,7 @@ export async function flushOutbox(): Promise<boolean> {
             categoryId: op.tx.categoryId,
             note: op.tx.note
           });
+          outbox.createdIds.push(saved.id);
         } else if (op.type === 'update') {
           await api.updateTx(op.txId, {
             amount: op.next.amount,
@@ -97,11 +100,11 @@ export async function flushOutbox(): Promise<boolean> {
   return succeeded;
 }
 
-export function initOutbox(onFlushed: () => void): () => void {
+export function initOutbox(onFlushed: () => void | Promise<void>): () => void {
   if (typeof window === 'undefined') return () => {};
-  const handler = async () => {
-    const changed = await flushOutbox();
-    if (changed) onFlushed();
+  const handler = () => {
+    if (outbox.ops.length === 0 || outbox.flushing) return;
+    void Promise.resolve(onFlushed()).catch(() => {});
   };
   window.addEventListener('online', handler);
   return () => window.removeEventListener('online', handler);

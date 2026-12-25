@@ -1,6 +1,7 @@
 <script lang="ts">
   import { hideToast, toast } from '$lib/stores/toast.svelte';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
 
   // Sliding along Y only: keep the horizontal centering transform in the
   // transition so the toast never jumps mid-flight.
@@ -25,7 +26,7 @@
     class="toast"
     class:error={toast.tone === 'error'}
     role={toast.tone === 'error' ? 'alert' : 'status'}
-    out:toastMotion={{ y: -6, duration: prefersReducedMotion() ? 0 : 150 }}
+    out:toastMotion={{ y: -6, duration: motionPrefs.reduced ? 0 : DUR.fast }}
   >
     <span class="toast-dot" aria-hidden="true"></span>
     {toast.text}

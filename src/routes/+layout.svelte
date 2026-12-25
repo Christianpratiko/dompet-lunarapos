@@ -9,13 +9,12 @@
   import AuthShell from '$lib/components/AuthShell.svelte';
   import SplashScreen from '$lib/components/SplashScreen.svelte';
   import { initPwa } from '$lib/stores/pwa.svelte';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
 
   let { children } = $props();
 
   const isLogin = $derived(page.url.pathname.startsWith('/login'));
-  // Temporary splash inspection page: no session required, no redirects.
-  const isPreview = $derived(page.url.pathname.startsWith('/splash-preview'));
 
   function settle(_node: Element, { duration }: { duration: number }) {
     return {
@@ -50,7 +49,7 @@
   });
 
   $effect(() => {
-    if (!auth.ready || isPreview) return;
+    if (!auth.ready) return;
     if (!auth.user && !isLogin) {
       const next = page.url.pathname + page.url.search;
       goto(`/login?next=${encodeURIComponent(next)}`, { replaceState: true });
@@ -62,21 +61,21 @@
 </script>
 
 <div class="root-stage">
-  {#if isLogin || isPreview}
+  {#if isLogin}
     <div class="root-item">
       {@render children()}
     </div>
   {:else if !auth.ready}
     <div
       class="root-item"
-      out:fade={{ duration: prefersReducedMotion() ? 0 : 180, easing: easeAppleOut }}
+      out:fade={{ duration: motionPrefs.reduced ? 0 : DUR.fast, easing: easeAppleOut }}
     >
       <AuthShell>
         <SplashScreen />
       </AuthShell>
     </div>
   {:else if auth.user}
-    <div class="root-item" in:settle={{ duration: prefersReducedMotion() ? 0 : 200 }}>
+    <div class="root-item" in:settle={{ duration: motionPrefs.reduced ? 0 : DUR.med }}>
       {@render children()}
     </div>
   {/if}

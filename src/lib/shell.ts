@@ -13,6 +13,7 @@ export type Shell = {
   openDetail: (categoryId: string) => void;
   openAccount: () => void;
   openEditAccount: (accountId: string) => void;
+  openSplitAllocation: () => void;
   isReloading: () => boolean;
   isInstallAvailable: () => boolean;
   handleInstall: () => void;

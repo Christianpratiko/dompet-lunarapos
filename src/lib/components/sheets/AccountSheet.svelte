@@ -5,9 +5,10 @@
   import { parseAmount } from '$lib/money';
   import { amountInput } from '$lib/amountInput';
   import { fly } from 'svelte/transition';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
   import type { Account, AccountColor } from '$lib/types';
-  const reducedMotion = prefersReducedMotion();
+  const reducedMotion = $derived(motionPrefs.reduced);
 
   let { onClose, onCreated }: { onClose: () => void; onCreated: (a: Account) => void } = $props();
 
@@ -46,7 +47,7 @@
       const a = await createAccount({ name: trimmed, kind, color: color || null, allocation: parseAmount(allocation) });
       onCreated(a);
       onClose();
-      showToast(`Rekening "${trimmed}" dibuat`);
+      showToast('Rekening dibuat');
     } catch (err) {
       error = err instanceof Error ? err.message : 'Gagal membuat rekening.';
     } finally {
@@ -66,11 +67,11 @@
   </div>
   <form id="account-form" class="sheet-body form-stack" onsubmit={submit} aria-busy={saving}>
     <div class="list-card form-card">
-      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 0, easing: easeAppleOut }}>
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : 0, easing: easeAppleOut }}>
         <label for="account-name">Nama Rekening</label>
         <input id="account-name" type="text" required placeholder="BCA, Tunai, GoPay…" bind:value={name} />
       </div>
-      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 30, easing: easeAppleOut }}>
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS, easing: easeAppleOut }}>
         <label for="account-kind">Jenis</label>
         <select id="account-kind" bind:value={kind}>
           {#each kinds as k (k.value)}
@@ -78,11 +79,11 @@
           {/each}
         </select>
       </div>
-      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 60, easing: easeAppleOut }}>
+      <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 2, easing: easeAppleOut }}>
         <label for="account-allocation">Alokasi Bulan Ini (Rp)</label>
         <input id="account-allocation" class="amount-field" type="text" inputmode="numeric" placeholder="0" use:amountInput={{ value: allocation, oninput: (v) => (allocation = v) }} />
       </div>
-      <div class="form-row color-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 90, easing: easeAppleOut }}>
+      <div class="form-row color-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 3, easing: easeAppleOut }}>
         <span class="color-row-label" id="account-color-label">Warna Kartu</span>
         <div class="color-picker" role="radiogroup" aria-labelledby="account-color-label">
           {#each colors as c (c.value)}

@@ -53,8 +53,6 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
-  --gutter: 16px;
-  --container-max: 1024px;
 
   /* radius tiers, never one-size-fits-all */
   --radius-sm: 8px;
@@ -69,6 +67,7 @@
   --dur-fast: 150ms;
   --dur-med: 240ms;
   --dur-slow: 300ms;
+  --stagger: 30ms;
   --press-scale: 0.97;
   --focus-ring: 0 0 0 4px color-mix(in oklab, var(--accent), transparent 65%);
 
@@ -80,8 +79,6 @@
   --stage: color-mix(in srgb, var(--surface-warm) 80%, var(--border));
 }
 
-@media (min-width: 640px) { :root { --gutter: 18px; } }
-@media (min-width: 1024px) { :root { --gutter: 22px; } }
 
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -179,6 +176,107 @@ button { cursor: pointer; }
 
 ::selection { background: var(--accent-soft); }
 
+/* View Transitions: tab switches animate only the content pane (app-view)
+   in the direction of travel; header and dock stay still. Opening/closing the
+   account edit sheet morphs the active card into the sheet (account-card).
+   Motion rule: transform/opacity only, off under reduced motion. */
+::view-transition-group(root) {
+  animation: none;
+}
+::view-transition-old(root) {
+  animation: none;
+  opacity: 0;
+}
+::view-transition-new(root) {
+  animation: none;
+  opacity: 1;
+}
+::view-transition-group(app-view) {
+  animation: none;
+}
+::view-transition-group(account-card) {
+  animation-duration: var(--dur-med);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: both;
+}
+::view-transition-old(app-view),
+::view-transition-new(app-view) {
+  opacity: 0;
+  animation: none;
+  animation-duration: var(--dur-med);
+  animation-timing-function: var(--ease-out);
+  animation-fill-mode: both;
+}
+html[data-vt-kind="tab"]::view-transition-old(app-view),
+html[data-vt-kind="tab"]::view-transition-new(app-view) {
+  opacity: 1;
+}
+html[data-vt-kind="account"]::view-transition-old(app-view) {
+  animation: none;
+  opacity: 0;
+}
+html[data-vt-kind="account"]::view-transition-new(app-view) {
+  animation: none;
+  opacity: 1;
+}
+::view-transition-old(account-scrim) {
+  animation: vt-scrim-out var(--dur-fast) var(--ease-out) both;
+}
+::view-transition-new(account-scrim) {
+  animation: vt-scrim-in var(--dur-fast) var(--ease-out) both;
+}
+@keyframes vt-scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes vt-scrim-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+html[data-vt-kind="tab"][data-vt-dir="forward"]::view-transition-old(app-view) {
+  animation-name: vt-view-out-left;
+}
+html[data-vt-kind="tab"][data-vt-dir="forward"]::view-transition-new(app-view) {
+  animation-name: vt-view-in-right;
+}
+html[data-vt-kind="tab"][data-vt-dir="back"]::view-transition-old(app-view) {
+  animation-name: vt-view-out-right;
+}
+html[data-vt-kind="tab"][data-vt-dir="back"]::view-transition-new(app-view) {
+  animation-name: vt-view-in-left;
+}
+@keyframes vt-view-out-left {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(-12px); }
+}
+@keyframes vt-view-in-right {
+  from { opacity: 0; transform: translateX(12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes vt-view-out-right {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(12px); }
+}
+@keyframes vt-view-in-left {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(root),
+  ::view-transition-old(root),
+  ::view-transition-new(root),
+  ::view-transition-group(app-view),
+  ::view-transition-old(app-view),
+  ::view-transition-new(app-view),
+  ::view-transition-group(account-card),
+  ::view-transition-old(account-card),
+  ::view-transition-new(account-card),
+  ::view-transition-old(account-scrim),
+  ::view-transition-new(account-scrim) {
+    animation: none;
+  }
+}
+
 /* money columns align */
 .money, .tnum {
   font-variant-numeric: tabular-nums;
@@ -190,11 +288,28 @@ button { cursor: pointer; }
 
 /* list row primitive: leading | main | trailing */
 .row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);
   padding: 13px 16px;
   min-width: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* One-shot highlight for a transaction that just entered the list. */
+  .row.new-row::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    animation: row-new-flash 900ms var(--ease-out) both;
+  }
+  @keyframes row-new-flash {
+    0% { opacity: 0; }
+    12% { opacity: 1; }
+    100% { opacity: 0; }
+  }
 }
 .row-main {
   display: flex;
@@ -208,7 +323,6 @@ button { cursor: pointer; }
   align-items: center;
   gap: var(--space-3);
 }
-.row-text { min-width: 0; text-align: left; }
 .row-right {
   display: flex;
   flex-direction: column;

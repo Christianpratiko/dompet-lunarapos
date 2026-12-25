@@ -1,3 +1,5 @@
+import type { HouseholdMember, Transaction } from './types';
+
 const plain = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 });
 
 /** Number only, no currency prefix: 1.300.000 */
@@ -39,7 +41,7 @@ export function shiftMonth(month: string, delta: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
-export function monthLabel(month: string): string {
+function monthLabel(month: string): string {
   const [y, m] = month.split('-').map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
 }
@@ -83,10 +85,45 @@ export function currentPeriod(d = new Date(), cycleStartDay = 1): string {
   return periodOf(todayISO(d), cycleStartDay);
 }
 export function shortDate(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number);
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
 }
 
 export function uid(): string {
   return crypto.randomUUID();
+}
+
+interface ActorInfo {
+  id: string;
+  name: string;
+  you: boolean;
+}
+
+/** Names each transaction actor from the household member list; undefined when the household has one member. */
+export function txActors(
+  tx: Transaction,
+  members: HouseholdMember[] | null,
+  meId: string | null
+): { created?: ActorInfo; edited?: ActorInfo; deleted?: ActorInfo } {
+  if (!members || members.length < 2) return {};
+  const resolve = (userId: string | undefined, nameOverride?: string): ActorInfo | undefined => {
+    if (!userId) return undefined;
+    const member = members.find((m) => m.id === userId);
+    if (member) return { id: member.id, name: member.name ?? member.email, you: !!meId && member.id === meId };
+    if (nameOverride) return { id: userId, name: nameOverride, you: !!meId && userId === meId };
+    return { id: userId, name: 'Sistem', you: !!meId && userId === meId };
+  };
+  const out: { created?: ActorInfo; edited?: ActorInfo; deleted?: ActorInfo } = {};
+  if (tx.createdBy) {
+    out.created = resolve(tx.createdBy, tx.createdByName);
+  } else if (tx.createdAt) {
+    out.created = { id: '', name: 'Tidak diketahui', you: false };
+  }
+  if (tx.editedBy && tx.editedAt && tx.editedAt !== tx.createdAt) {
+    out.edited = resolve(tx.editedBy, tx.editedByName);
+  }
+  if (tx.deletedBy) {
+    out.deleted = resolve(tx.deletedBy, tx.deletedByName);
+  }
+  return out;
 }

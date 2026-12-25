@@ -27,6 +27,15 @@
       @keyframes topbar-elevate {
         to { opacity: 1; }
       }
+      .topbar-actions {
+        transform-origin: right center;
+        animation: topbar-actions-shrink linear both;
+        animation-timeline: --main-scroll;
+        animation-range: 0 48px;
+      }
+      @keyframes topbar-actions-shrink {
+        to { transform: scale(0.93); }
+      }
     }
   }
   .topbar-actions { display: flex; align-items: center; gap: 6px; flex: none; }
@@ -171,6 +180,9 @@
     border-radius: var(--radius-pill);
     box-shadow: var(--elev-float);
     white-space: nowrap;
+    max-width: calc(100% - 32px);
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .toast-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); }
   .toast.error .toast-dot { background: var(--danger); }
@@ -186,6 +198,7 @@
   .scroll {
     position: relative;
     flex: 1;
+    view-transition-name: app-view;
     overflow-y: auto;
     overscroll-behavior: none;
     padding-bottom: 112px;

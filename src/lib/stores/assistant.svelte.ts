@@ -2,7 +2,7 @@ import { api } from '../api';
 import { uid } from '../money';
 import type { AiChatResponse, AiIntent } from '../types';
 
-export type AssistantInput = { text?: string; image?: string; month: string; today: string };
+type AssistantInput = { text?: string; image?: string; month: string; today: string };
 
 export type AssistantMessage =
   | { id: string; role: 'user'; text: string; image?: string }

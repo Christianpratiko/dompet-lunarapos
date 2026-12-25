@@ -107,7 +107,7 @@ export function stateRouter(pool) {
           [householdId, start, end]
         ),
         pool.query(
-          `select bl.category_id, bl.planned
+          `select bl.category_id, bl.planned, c.group_kind
            from budget_lines bl
            join budget_months bm on bm.id = bl.budget_month_id
            join categories c on c.id = bl.category_id
@@ -115,7 +115,7 @@ export function stateRouter(pool) {
           [householdId, budgetMonthKey]
         ),
         pool.query(
-          `select ab.account_id, ab.allocation
+          `select ab.account_id, ab.allocation, ab.manual
            from account_budgets ab
            join budget_months bm on bm.id = ab.budget_month_id
            where ab.household_id = $1 and bm.household_id = $1 and bm.month = $2::date`,
@@ -187,20 +187,34 @@ export function stateRouter(pool) {
 
       const plannedByCat = new Map(planned.map((p) => [p.category_id, money(p.planned)]));
       const allocationByAccount = new Map(allocations.map((a) => [a.account_id, money(a.allocation)]));
+      const defaultAccountId = defaultAccount[0]?.default_account_id ?? accounts[0]?.id ?? null;
+      // Until the user manually sets any account allocation this month, the
+      // default account carries the whole planned income and others stay 0.
+      const hasManualAllocation = allocations.some((a) => a.manual);
+      const plannedIncome = planned
+        .filter((p) => p.group_kind === 'income')
+        .reduce((sum, p) => sum + money(p.planned), 0);
 
       res.json({
         month,
         household,
         // Fall back to the first active account (same rule as the client's
         // defaultAccountOf) so a new household's Tunai starts out selected.
-        defaultAccountId: defaultAccount[0]?.default_account_id ?? accounts[0]?.id ?? null,
+        defaultAccountId,
+        // False while account allocations are still derived from planned income,
+        // so the client can recompute the default account without a reload.
+        allocationManual: hasManualAllocation,
         accounts: accounts.map((a) => ({
           id: a.id,
           name: a.name,
           kind: a.kind,
           color: a.color ?? null,
           balance: money(a.balance),
-          allocation: allocationByAccount.get(a.id) ?? 0
+          allocation: hasManualAllocation
+            ? (allocationByAccount.get(a.id) ?? 0)
+            : a.id === defaultAccountId
+              ? plannedIncome
+              : 0
         })),
         categories: cats.map((c) => ({
           id: c.id,

@@ -1,5 +1,4 @@
 import type { Account, BudgetState, Category, Transaction } from './types';
-import { periodBounds } from './money';
 
 export interface PlanSummary {
   income: number;
@@ -18,7 +17,7 @@ export interface PlanSummary {
 
 type BudgetStatus = 'empty' | 'safe' | 'tight' | 'over';
 
-export interface BudgetStatusInfo {
+interface BudgetStatusInfo {
   status: BudgetStatus;
   /** Short label shown next to the figure; the text is the source of truth, color only reinforces it. */
   label: string;
@@ -139,52 +138,6 @@ export function accountStats(state: BudgetState, account: Account): AccountStats
 /** Month transactions of one account, newest first. */
 export function accountTransactions(state: BudgetState, accountId: string): Transaction[] {
   return state.transactions.filter((t) => t.accountId === accountId);
-}
-
-export interface DailyPacing {
-  remaining: number;
-  daysLeft: number;
-  perDay: number;
-  daysElapsed: number;
-  spentPerDay: number;
-  projected: number;
-  projectedStatus: BudgetStatusInfo;
-}
-
-/** Whole-day distance between two YYYY-MM-DD dates. */
-function daysBetween(fromIso: string, toIso: string): number {
-  const [ay, am, ad] = fromIso.split('-').map(Number);
-  const [by, bm, bd] = toIso.split('-').map(Number);
-  return Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(ay, am - 1, ad)) / 86_400_000);
-}
-
-/**
- * Variable-budget pacing for today: what is left after variable spending and
- * the daily allowance across the remaining days (today included), plus how
- * fast we are spending and where that pace lands by period end.
- * Null when today is outside the loaded period.
- */
-export function dailyPacing(state: BudgetState, todayIso: string): DailyPacing | null {
-  const cycle = state.household?.cycleStartDay ?? 1;
-  const { start, end } = periodBounds(state.month, cycle);
-  if (todayIso < start || todayIso >= end) return null;
-  const summary = summarizePlan(state);
-  const remaining = summary.variablePlanned - summary.variableActual;
-  const daysLeft = Math.max(1, daysBetween(todayIso, end));
-  const daysElapsed = Math.max(1, daysBetween(start, todayIso) + 1);
-  const totalDays = daysBetween(start, end);
-  const spentPerDay = summary.variableActual / daysElapsed;
-  const projected = Math.round(spentPerDay * totalDays);
-  const projectedStatus = budgetStatus(summary.variablePlanned, projected);
-  return {
-    remaining,
-    daysLeft,
-    perDay: Math.floor(remaining / daysLeft),
-    daysElapsed,
-    spentPerDay,
-    projected,
-    projectedStatus
-  };
 }
 
 export interface TrendInsight {

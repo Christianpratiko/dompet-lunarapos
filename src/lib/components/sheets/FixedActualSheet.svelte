@@ -3,7 +3,8 @@
   import { fly } from 'svelte/transition';
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
-  import { easeAppleOut, prefersReducedMotion } from '$lib/motion';
+  import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
+  import { motionPrefs } from '$lib/motionState.svelte';
   import { budget, removeTransaction, restoreTransaction, setFixedActual } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { categoryActual, categoryProgress } from '$lib/budget';
@@ -21,7 +22,7 @@
   let accountId = $state(untrack(() => defaultAccountOf(budget.state.accounts, budget.state.defaultAccountId)?.id ?? ''));
   let saving = $state(false);
   let error = $state('');
-  const reducedMotion = prefersReducedMotion();
+  const reducedMotion = $derived(motionPrefs.reduced);
 
   const progress = $derived(categoryProgress(budget.state, category));
   const payments = $derived(progress.transactions);
@@ -34,7 +35,7 @@
     try {
       await setFixedActual(category.id, parseAmount(fixedInput), accountId || undefined);
       onClose();
-      showToast(`${category.name} diperbarui`);
+      showToast('Pos diperbarui');
     } catch (err) {
       error = err instanceof Error ? err.message : 'Gagal menyimpan perubahan.';
     } finally {
@@ -82,21 +83,21 @@
     <div class="list-card form-card">
       <div
         class="form-row static"
-        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 0, easing: easeAppleOut }}
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : 0, easing: easeAppleOut }}
       >
         <span>Target Rencana</span>
         <span class="row-amount">Rp <AnimatedNumber value={category.planned} /></span>
       </div>
       <div
         class="form-row"
-        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 30, easing: easeAppleOut }}
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS, easing: easeAppleOut }}
       >
         <label for="fixed-input">Total Terbayar (Rp)</label>
         <input id="fixed-input" class="amount-field bold" type="text" inputmode="numeric" required placeholder="0" use:amountInput={{ value: fixedInput, oninput: (v) => (fixedInput = v) }} />
       </div>
       <div
         class="form-row"
-        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : 60, easing: easeAppleOut }}
+        in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 2, easing: easeAppleOut }}
       >
         <label for="fixed-account">Dari Rekening</label>
         <select id="fixed-account" bind:value={accountId}>
@@ -121,7 +122,7 @@
         {#each payments as tx, i (tx.id)}
           <div
             class="row"
-            in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : 180, delay: reducedMotion ? 0 : Math.min(i * 30, 120), easing: easeAppleOut }}
+            in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : Math.min(i, 4) * STAGGER_MS, easing: easeAppleOut }}
           >
             <div class="row-main">
               <span class="row-title">{tx.note ?? category.name}</span>
@@ -130,7 +131,7 @@
               </span>
             </div>
             <div class="row-right inline">
-              <span class="row-amount">−Rp {formatNumber(tx.amount)}</span>
+              <span class="row-amount">−Rp <AnimatedNumber value={tx.amount} /></span>
               <button type="button" class="x-btn" aria-label="Hapus pembayaran" onclick={() => deletePayment(tx)}>✕</button>
             </div>
           </div>
