@@ -1,4 +1,4 @@
-import { budget, load } from './budget.svelte';
+import { budget, isLoadInFlight, load } from './budget.svelte';
 import { outbox } from './outbox.svelte';
 
 const DEBOUNCE_MS = 300;
@@ -22,7 +22,7 @@ function runReload() {
   retryTimer = null;
   if (!source || !pendingReload) return;
   if (typeof document !== 'undefined' && document.hidden) return;
-  if (outbox.flushing || budget.loading) {
+    if (outbox.flushing || budget.loading || isLoadInFlight()) {
     retryTimer = setTimeout(runReload, RETRY_MS);
     return;
   }

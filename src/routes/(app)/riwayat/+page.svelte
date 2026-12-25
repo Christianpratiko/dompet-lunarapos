@@ -306,7 +306,6 @@
     <div class="section">
       <div class="section-head">
         <h2>Per Kategori</h2>
-        <span class="muted-small">ketuk untuk filter</span>
       </div>
       <div class="history-chips">
         {#each byCategory as cat (cat.categoryId ?? 'none')}

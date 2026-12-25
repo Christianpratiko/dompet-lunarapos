@@ -259,11 +259,11 @@
             {savingCycle ? 'Menyimpan…' : 'Simpan'}
           </button>
         </div>
-        <p class="family-hint">Pakai tanggal gajian, misal 27 berarti periode 27–26. Tanggal 1 = bulan kalender.</p>
+        <p class="family-hint">Tanggal gajian, mis. 27 = periode 27–26. Tanggal 1 = bulan kalender.</p>
       </form>
 
       {#if !isOwner}
-        <p class="family-hint owner-hint">Hanya pemilik yang bisa mengelola nama, periode, peran, dan undangan keluarga.</p>
+        <p class="family-hint owner-hint">Hanya pemilik yang bisa mengubah pengaturan.</p>
       {/if}
 
       <section class="section">
@@ -400,7 +400,7 @@
               {#if isOwner}
                 <button type="button" class="danger-btn delete-btn" onclick={deleteFamily}>Hapus Keluarga</button>
                 <p class="leave-note">
-                  Menghapus keluarga menghapus seluruh pos, transaksi, rekening, dan riwayatnya secara permanen.
+                  Semua data keluarga dihapus permanen.
                 </p>
               {/if}
             </div>

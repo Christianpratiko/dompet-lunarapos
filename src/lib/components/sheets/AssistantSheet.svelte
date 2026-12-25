@@ -166,7 +166,7 @@
     {#if assistant.messages.length === 0}
       <div class="assistant-empty">
         <p class="assistant-intro">
-          Ceritakan pengeluaran, susun rencana bulanan, atau minta ringkasan. Bisa juga kirim foto struk.
+          Ceritakan pengeluaran, minta ringkasan, atau kirim foto struk.
         </p>
         <div class="assistant-chips">
           <button type="button" class="assistant-chip" onclick={quickPacing} disabled={busy}>

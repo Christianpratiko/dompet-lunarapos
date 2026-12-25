@@ -55,7 +55,6 @@
       <p class="showcase-kicker">Undangan keluarga</p>
       {#if loading}
         <h1 class="showcase-title">Memeriksa undangan</h1>
-        <p class="showcase-sub">Sebentar, kami memastikan tautan ini masih berlaku.</p>
       {:else if info?.valid}
         <h1 class="showcase-title">{info.householdName}</h1>
         <p class="showcase-sub">Anda diundang bergabung ke keluarga ini.</p>
@@ -75,9 +74,6 @@
           </div>
         {:else if info?.valid}
           <div class="auth-card">
-            <p class="lead">
-              Setelah bergabung, Anda bisa melihat dan mencatat anggaran bersama anggota keluarga lain.
-            </p>
             {#if error}
               <p class="field-error" role="alert">{error}</p>
             {/if}

@@ -108,7 +108,7 @@
         </select>
       </div>
     </div>
-    <p class="muted-small fixed-helper">Nilai total terbayar. Pembayaran individual tetap tersimpan.</p>
+    <p class="muted-small fixed-helper">Total terbayar; rincian tetap tersimpan.</p>
     <div class="quick-grid">
       <button type="button" class="ghost-pill" onclick={() => (fixedInput = '0')} disabled={viewer}>Atur ke Rp 0</button>
       <button type="button" class="green-pill" onclick={() => (fixedInput = String(category.planned))} disabled={viewer}>Lunasi 100%</button>

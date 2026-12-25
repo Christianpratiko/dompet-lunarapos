@@ -161,7 +161,7 @@
   .alloc-total, .alloc-remaining { font-size: 0.9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   .alloc-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--bg); border: 1px solid color-mix(in srgb, var(--fg) 4%, transparent); border-radius: var(--radius-lg); box-shadow: var(--elev-card); }
   .alloc-hint { margin: 0; font-size: 0.75rem; line-height: 1.45; color: var(--muted); text-wrap: pretty; }
-  .alloc-hint-strong { color: var(--fg-2); }
+  .alloc-fill-btn { padding: 8px 12px; font-size: 0.75rem; font-weight: 600; }
   .alloc-bar { position: relative; display: flex; align-items: stretch; min-block-size: 44px; border-radius: var(--radius-md); background: var(--surface-warm); overflow: visible; touch-action: none; user-select: none; -webkit-user-select: none; }
   .alloc-seg { position: absolute; inset-block: 0; border-radius: var(--radius-sm); background: var(--border); }
   .alloc-seg.tint-blue { background: var(--card-tint-blue); }

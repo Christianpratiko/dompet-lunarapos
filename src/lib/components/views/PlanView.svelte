@@ -330,7 +330,6 @@
       </span>
       <span class="row-main">
         <span class="row-title">Laporan bulanan</span>
-        <span class="row-sub">Bandingkan rencana dan aktual per bulan</span>
       </span>
       <svg class="settings-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
     </a>
@@ -341,7 +340,7 @@
       </span>
       <span class="row-main">
         <span class="row-title">Muat ulang aplikasi</span>
-        <span class="row-sub">{reloading ? 'Membersihkan cache dan memuat ulang…' : 'Bersihkan cache jika tampilan terasa macet'}</span>
+        <span class="row-sub">{reloading ? 'Memuat ulang…' : 'Bersihkan cache'}</span>
       </span>
     </button>
 
@@ -352,7 +351,6 @@
         </span>
         <span class="row-main">
           <span class="row-title">Pasang aplikasi</span>
-          <span class="row-sub">Tambah Dompet Lunara ke layar utama</span>
         </span>
       </button>
     {/if}
@@ -363,7 +361,6 @@
       </span>
       <span class="row-main">
         <span class="row-title">Ekspor Data</span>
-        <span class="row-sub">Unduh seluruh data sebagai file CSV</span>
       </span>
       <button type="button" class="ghost-pill export-btn" onclick={() => exportData('csv')} disabled={exporting !== null} aria-busy={exporting === 'csv'}>
         {exporting === 'csv' ? 'Menyiapkan…' : 'Ekspor CSV'}

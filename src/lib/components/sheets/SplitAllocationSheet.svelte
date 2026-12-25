@@ -77,6 +77,16 @@
     allocs = { ...allocs, [left.id]: nextA, [right.id]: a + b - nextA };
   }
 
+  function fillDefault() {
+    if (!defaultId || income <= 0) return;
+    const next: Record<string, number> = {};
+    for (const a of accounts) next[a.id] = a.id === defaultId ? income : 0;
+    allocs = next;
+  }
+
+  const canFillDefault = $derived(!!defaultId && income > 0 && totalAllocated === 0);
+  const defaultName = $derived(accounts.find((a) => a.id === defaultId)?.name ?? 'rekening default');
+
   function onHandlePointerDown(e: PointerEvent, index: number) {
     if (viewer) return;
     if (!trackEl || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -172,8 +182,12 @@
     </div>
 
     <div class="alloc-card">
-      <p class="alloc-hint">Geser garis pemisah untuk memindahkan uang antar rekening, atau isi nominalnya langsung.</p>
-      <p class="alloc-hint alloc-hint-strong">Rekening default terisi total pemasukan sampai kamu membaginya ke rekening lain.</p>
+      <p class="alloc-hint">Geser pemisah atau isi nominal.</p>
+      {#if canFillDefault}
+        <button type="button" class="ghost-pill wide alloc-fill-btn" onclick={fillDefault} disabled={viewer}>
+          Isi Total Pemasukan ke {defaultName}
+        </button>
+      {/if}
       <div class="alloc-bar" bind:this={trackEl} role="group" aria-label="Pembagian pemasukan ke rekening">
         {#if total > 0}
           {#each accounts as a, i (a.id)}
@@ -238,7 +252,7 @@
     </div>
 
     {#if totalAllocated > income && income > 0}
-      <p class="alloc-warning" role="status">Total alokasi melebihi pemasukan. Kamu tetap bisa menyimpannya.</p>
+      <p class="alloc-warning" role="status">Melebihi pemasukan — tetap bisa disimpan.</p>
     {/if}
 
     {#if error}

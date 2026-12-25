@@ -57,7 +57,12 @@ export function requireOwner(): void {
 }
 
 let loadSeq = 0;
+let activeLoads = 0;
 let lastRequestedMonth = budget.state.month;
+
+export function isLoadInFlight(): boolean {
+  return activeLoads > 0;
+}
 
 /** Transaction ids that just entered the visible list; rows flash once then clear. */
 export const recentTxIds = $state<{ ids: string[] }>({ ids: [] });
@@ -81,37 +86,49 @@ function markTxNew(id: string): void {
  * Loads a month's state. `quiet` refreshes the current month in place without
  * toggling `budget.loading`, so the shell doesn't freeze for a background sync.
  */
-export async function load(month = budget.state.month, opts?: { quiet?: boolean }): Promise<boolean> {
+let latestLoad: { month: string; promise: Promise<boolean> } | null = null;
+
+export function load(month = budget.state.month, opts?: { quiet?: boolean }): Promise<boolean> {
   const seq = ++loadSeq;
+  activeLoads += 1;
   lastRequestedMonth = month;
   const quiet = !!opts?.quiet && month === budget.state.month;
   // Latest load owns the indicator: a quiet refresh cancels a pending spinner.
   budget.loading = !quiet;
   budget.error = null;
-  try {
-    const data = await api.state(month);
-    if (seq !== loadSeq) return false;
-    budget.state = applyPendingToState({
-      month: data.month,
-      household: data.household ? { ...data.household, cycleStartDay: data.household.cycleStartDay ?? 1 } : null,
-      defaultAccountId: data.defaultAccountId ?? null,
-      allocationManual: data.allocationManual ?? false,
-      accounts: data.accounts,
-      categories: data.categories,
-      transactions: data.transactions,
-      recent: data.recent ?? [],
-      trend: data.trend ?? []
-    });
-    budget.loaded = true;
-    budget.error = null;
-    return true;
-  } catch (e) {
-    if (seq !== loadSeq) return false;
-    budget.error = e instanceof Error ? e.message : 'Gagal memuat data.';
-    return false;
-  } finally {
-    if (seq === loadSeq) budget.loading = false;
-  }
+  const followLatest = (): Promise<boolean> => {
+    if (latestLoad && latestLoad.month === month && seq !== loadSeq) return latestLoad.promise;
+    return Promise.resolve(false);
+  };
+  const promise = (async () => {
+    try {
+      const data = await api.state(month);
+      if (seq !== loadSeq) return followLatest();
+      budget.state = applyPendingToState({
+        month: data.month,
+        household: data.household ? { ...data.household, cycleStartDay: data.household.cycleStartDay ?? 1 } : null,
+        defaultAccountId: data.defaultAccountId ?? null,
+        allocationManual: data.allocationManual ?? false,
+        accounts: data.accounts,
+        categories: data.categories,
+        transactions: data.transactions,
+        recent: data.recent ?? [],
+        trend: data.trend ?? []
+      });
+      budget.loaded = true;
+      budget.error = null;
+      return true;
+    } catch (e) {
+      if (seq !== loadSeq) return followLatest();
+      budget.error = e instanceof Error ? e.message : 'Gagal memuat data.';
+      return false;
+    } finally {
+      activeLoads -= 1;
+      if (seq === loadSeq) budget.loading = false;
+    }
+  })();
+  latestLoad = { month, promise };
+  return promise;
 }
 
 export function retryLoad(): Promise<boolean> {

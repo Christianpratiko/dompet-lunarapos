@@ -85,7 +85,6 @@
         <p class="greeting">Halo, {displayName}</p>
       {/if}
       <h1 id="onboarding-title">Mulai keluarga Anda</h1>
-      <p class="lead">Buat rumah baru atau gabung lewat undangan.</p>
     </header>
 
     <div class="choices">
@@ -133,19 +132,17 @@
                   bind:value={familyName}
                   disabled={creating}
                   aria-invalid={createError ? 'true' : 'false'}
-                  aria-describedby={createError ? 'onboarding-create-error' : 'onboarding-create-hint'}
+                  aria-describedby={createError ? 'onboarding-create-error' : undefined}
                 />
                 {#if createError}
                   <p id="onboarding-create-error" class="field-error" role="alert">{createError}</p>
-                {:else}
-                  <p id="onboarding-create-hint" class="field-hint">Nama ini akan terlihat oleh anggota keluarga lain.</p>
                 {/if}
               </div>
               <label class="starter-toggle">
                 <input type="checkbox" bind:checked={sampleData} disabled={creating} aria-describedby="onboarding-starter-hint" />
                 <span class="starter-text">
                   <strong>Isi data contoh</strong>
-                  <small id="onboarding-starter-hint">Beberapa rekening, kategori, rencana, dan transaksi contoh untuk melihat alur aplikasi. Bisa diubah atau dihapus nanti.</small>
+                  <small id="onboarding-starter-hint">Beberapa rekening, kategori, rencana, dan transaksi contoh. Bisa diubah nanti.</small>
                 </span>
               </label>
               <button type="submit" class="btn btn-primary btn-pill submit" disabled={creating || !familyName.trim()}>
@@ -207,7 +204,7 @@
                 {#if joinError}
                   <p id="onboarding-join-error" class="field-error" role="alert">{joinError}</p>
                 {:else}
-                  <p id="onboarding-join-hint" class="field-hint">Tempel tautan undangan lengkap atau ketik kode undangan.</p>
+                  <p id="onboarding-join-hint" class="field-hint">Tempel tautan atau kode undangan.</p>
                 {/if}
               </div>
               <button type="submit" class="btn btn-primary btn-pill submit" disabled={joining || !inviteInput.trim()}>
@@ -280,13 +277,6 @@
     line-height: 1.1;
     letter-spacing: -0.025em;
     text-wrap: balance;
-  }
-  .lead {
-    margin: var(--space-1) 0 0;
-    font-size: var(--fs-body);
-    line-height: 1.5;
-    color: var(--muted);
-    text-wrap: pretty;
   }
   .choices {
     display: flex;
@@ -461,7 +451,6 @@
     .brand-tile,
     .greeting,
     .onboarding-head h1,
-    .lead,
     .choices,
     .account {
       animation: onboarding-enter var(--dur-med) var(--ease-out) both;
@@ -469,7 +458,6 @@
     .brand-tile { animation-delay: 0ms; }
     .greeting { animation-delay: 30ms; }
     .onboarding-head h1 { animation-delay: 60ms; }
-    .lead { animation-delay: 90ms; }
     .choices { animation-delay: 120ms; }
     .account { animation-delay: 180ms; }
     .choice-mark svg { animation: mark-pop var(--dur-fast) var(--ease-out) both; }

@@ -170,7 +170,6 @@
     <div class="section">
       <div class="section-head">
         <h2>Rencana vs Aktual</h2>
-        <span class="muted-small">ketuk bulan untuk rincian</span>
       </div>
       {#if months.length === 0}
         <div class="empty-row">Belum ada data laporan untuk rentang ini.</div>

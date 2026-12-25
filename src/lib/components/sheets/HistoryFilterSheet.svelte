@@ -128,6 +128,5 @@
       </div>
     </div>
 
-    <p class="field-hint">Perubahan langsung diterapkan ke daftar riwayat.</p>
   </div>
 </BottomSheet>

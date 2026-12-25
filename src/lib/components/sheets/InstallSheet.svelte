@@ -25,7 +25,6 @@
       </span>
       <div>
         <p class="install-title">Pasang Dompet Lunara di layar utama</p>
-        <p class="install-sub">Aplikasi terbuka lebih cepat dan terasa seperti aplikasi biasa.</p>
       </div>
     </div>
     <div class="list-card install-steps">
@@ -38,6 +37,6 @@
         <div class="install-step" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS, easing: easeAppleOut }}><span class="step-num" aria-hidden="true">2</span><span>Pilih <strong>Install aplikasi</strong> atau <strong>Tambahkan ke layar utama</strong>.</span></div>
       {/if}
     </div>
-    <p class="install-note">Jika opsi tidak muncul, buka aplikasi ini di Chrome (Android/desktop) atau Safari (iPhone/iPad).</p>
+    <p class="install-note">Tidak muncul? Coba Chrome atau Safari.</p>
   </div>
 </BottomSheet>

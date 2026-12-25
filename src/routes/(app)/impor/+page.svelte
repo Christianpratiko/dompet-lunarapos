@@ -94,7 +94,7 @@
   <div class="card import-help">
     <h2>Impor CSV</h2>
     <p class="muted-small">
-      Tempel atau unggah file CSV transaksi. Baris duplikat akan dilewati.
+      Tempel atau unggah CSV. Baris duplikat dilewati.
     </p>
     <ul class="import-format">
       <li>Header Indonesia: <code>tanggal,rekening,kategori,catatan,nominal,diinput_oleh</code></li>
