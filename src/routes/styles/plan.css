@@ -189,3 +189,35 @@
   .form-row input.alloc-input, .alloc-input { width: 110px; flex: none; min-block-size: 36px; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); text-align: right; font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
   .alloc-input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
   .alloc-warning { margin: 0; padding: 10px 12px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--warning) 14%, transparent); font-size: 0.75rem; line-height: 1.45; color: var(--fg-2); }
+
+  .theme-row { align-items: flex-start; }
+  .theme-row .row-main { gap: 6px; }
+  .theme-pills {
+    display: inline-flex;
+    gap: 4px;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--fg) 5%, transparent);
+    width: fit-content;
+  }
+  .theme-pills button {
+    border: 0;
+    background: transparent;
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--meta);
+  }
+  .theme-pills button.active {
+    background: var(--bg);
+    color: var(--fg);
+    font-weight: 600;
+    box-shadow: var(--elev-soft);
+  }
+  @media (hover: hover) {
+    .theme-pills button:not(.active):not(:disabled):hover { color: var(--fg); }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .theme-pills button { transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+  }

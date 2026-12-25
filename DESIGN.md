@@ -121,6 +121,35 @@ alone; there is no graphite surface tier until a screen needs one.
 `--border-soft` (`#e8e8ed`) is an app addition: a quieter divider for long
 lists so `--border` stays meaningful.
 
+### Dark theme (app extension)
+
+`<html data-theme="light|dark">` is set before first paint (inline script in
+`src/app.html`) and kept in sync by `src/lib/stores/theme.svelte.ts`
+(`system` default, `light`, `dark`; pref stored in `localStorage["theme"]`).
+Dark mode only overrides tokens on `:root[data-theme="dark"]` with
+`color-scheme: dark`; components keep consuming tokens.
+
+| Token | Dark value | Role |
+|---|---|---|
+| `--bg` | `#1c1c1e` | Cards, fields, content surfaces |
+| `--surface-warm` | `#000000` | Page canvas, sheets |
+| `--fg` | `#f5f5f7` | Primary text |
+| `--fg-2` | `#d1d1d6` | Strong secondary text |
+| `--muted` | `#98989d` | Secondary copy, helper text |
+| `--meta` | `#8e8e93` | Metadata, inactive nav |
+| `--border` | `#38383a` | Field outlines, dividers |
+| `--border-soft` | `#2c2c2e` | Quiet list dividers |
+| `--accent` | `#0a84ff` | Primary action, focus |
+| `--card-tint-*` | deep tints (`#1b3355`, `#1d3a28`, `#42331a`, `#43222b`, `#332a4d`, `#1b3b3d`) | Account cards (readable with `--fg`) |
+
+`--on-ink` stays `#ffffff` (dark showcase chapters remain black in both
+themes). `--brand-tile-bg` stays white in both themes so the logo's dark
+outline never sits directly on black. `--toast-bg`/`--toast-fg` and
+`--on-fg` are inverted-surface tokens (toast, checked pills, selected cells).
+Status colors keep their hues with dark-safe values (`--success #30d158`,
+`--warning #ff9f0a`, `--danger #ff453a`). The theme picker lives in the
+Rencana settings list (`Sistem / Terang / Gelap`).
+
 ### Semantic (app extension)
 
 Apple's extracted surfaces had no consistent error/warning/success palette.
@@ -409,6 +438,16 @@ its type treatment — keep chrome around it thin.
 | 50% | — | circular controls |
 
 ---
+
+## 5.5 Dark Theme
+
+Dark mode reuses the same structure, radius, spacing, and typography; only
+color tokens switch via `:root[data-theme="dark"]` (`color-scheme: dark`).
+The dark chapter (`--ink #000000`) stays black; the canvas becomes black
+(`--surface-warm`) and cards step up to `#1c1c1e` (`--bg`), mirroring the
+light theme's canvas-to-card contrast in reverse. Blue stays scarce; dark
+accent shifts to `#0a84ff` for contrast on black. Elevation shadows deepen
+so borders and tonal contrast still separate quiet surfaces.
 
 ## 6. Depth & Elevation
 

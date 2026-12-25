@@ -256,7 +256,7 @@
     margin-block-end: var(--space-2);
     border: 1px solid var(--border-soft);
     border-radius: var(--radius-md);
-    background: var(--bg);
+    background: var(--brand-tile-bg);
   }
   .brand-tile img {
     display: block;

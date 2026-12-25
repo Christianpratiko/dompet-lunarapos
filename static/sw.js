@@ -1,6 +1,6 @@
 /* App-shell cache only. Budget data lives in the API/Postgres, never cached here.
    Network-first so a rebuilt deploy is never hidden behind a stale shell. */
-const CACHE = 'dompet-shell-v11';
+const CACHE = 'dompet-shell-v12';
 const SHELL = ['/', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

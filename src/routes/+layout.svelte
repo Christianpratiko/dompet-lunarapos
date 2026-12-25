@@ -9,6 +9,7 @@
   import AuthShell from '$lib/components/AuthShell.svelte';
   import SplashScreen from '$lib/components/SplashScreen.svelte';
   import { initPwa } from '$lib/stores/pwa.svelte';
+  import { initTheme } from '$lib/stores/theme.svelte';
   import { DUR, easeAppleOut } from '$lib/motion';
   import { motionPrefs } from '$lib/motionState.svelte';
 
@@ -33,6 +34,7 @@
     // Unique URL per build bypasses edge/browser caches for the service worker.
     navigator.serviceWorker?.register(`/sw.js?v=${version}`, { updateViaCache: 'none' }).catch(() => {});
     initPwa();
+    initTheme();
     refresh();
 
     // iOS Safari ignores viewport zoom locks; block gesture-run pinch zoom

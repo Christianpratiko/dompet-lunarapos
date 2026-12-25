@@ -9,6 +9,7 @@
   import { auth } from '$lib/stores/auth.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
+  import { theme, setTheme, type ThemePref } from '$lib/stores/theme.svelte';
   import { formatNumber, parseAmount, shiftMonth } from '$lib/money';
   import { api } from '$lib/api';
   import { amountInput } from '$lib/amountInput';
@@ -47,6 +48,11 @@
     onReload: () => void;
   } = $props();
 
+  const themeOptions: [ThemePref, string][] = [
+    ['system', 'Sistem'],
+    ['light', 'Terang'],
+    ['dark', 'Gelap']
+  ];
   const initial = $derived((auth.user?.name ?? auth.user?.email ?? '?').slice(0, 1).toUpperCase());
   const viewer = $derived(isViewer());
   const roleLabel = $derived(
@@ -333,6 +339,26 @@
       </span>
       <svg class="settings-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
     </a>
+
+    <div class="settings-row theme-row">
+      <span class="settings-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 3v18" /></svg>
+      </span>
+      <div class="row-main">
+        <span class="row-title" id="theme-label">Tema</span>
+        <div class="theme-pills" role="radiogroup" aria-labelledby="theme-label">
+          {#each themeOptions as [value, label]}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={theme.pref === value}
+              class:active={theme.pref === value}
+              onclick={() => setTheme(value)}
+            >{label}</button>
+          {/each}
+        </div>
+      </div>
+    </div>
 
     <button type="button" class="settings-row" onclick={onReload} disabled={reloading} aria-busy={reloading}>
       <span class="settings-icon" aria-hidden="true">

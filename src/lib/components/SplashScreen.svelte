@@ -88,7 +88,7 @@
     block-size: 52px;
     border: 1px solid var(--border-soft);
     border-radius: var(--radius-lg);
-    background: var(--bg);
+    background: var(--brand-tile-bg);
     box-shadow: var(--elev-card);
   }
   .splash-tile img {

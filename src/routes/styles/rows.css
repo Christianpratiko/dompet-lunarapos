@@ -18,10 +18,10 @@
   }
   .check svg { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
   .check svg path { stroke-dasharray: 1; }
-  .check.checked { background: var(--success); border-color: var(--success); color: #fff; }
+  .check.checked { background: var(--success); border-color: var(--success); color: var(--accent-on); }
   .check:disabled { opacity: 0.55; cursor: default; }
   .check .spinner { width: 12px; height: 12px; flex: none; border-width: 1.6px; color: var(--fg); }
-  .check.checked .spinner { color: #fff; }
+  .check.checked .spinner { color: var(--accent-on); }
 
   .var-row {
     width: 100%;
