@@ -131,6 +131,29 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
+/* One-shot color crossfade while toggling light/dark; motion still allowed. */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition:
+    background-color var(--dur-slow) var(--ease-out),
+    border-color var(--dur-slow) var(--ease-out),
+    outline-color var(--dur-slow) var(--ease-out),
+    color var(--dur-slow) var(--ease-out),
+    fill var(--dur-slow) var(--ease-out),
+    stroke var(--dur-slow) var(--ease-out),
+    box-shadow var(--dur-slow) var(--ease-out) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.theme-switching,
+  html.theme-switching *,
+  html.theme-switching *::before,
+  html.theme-switching *::after {
+    transition: none !important;
+  }
+}
+
 html {
   height: 100%;
   overscroll-behavior: none;

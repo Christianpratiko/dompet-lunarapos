@@ -4,6 +4,7 @@ let initialized = false;
 let saved: 'light' | 'dark' | null = null;
 let media: MediaQueryList | null = null;
 let mediaHandler: (() => void) | null = null;
+let transitionTimer: number | undefined;
 
 function systemDark(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -56,6 +57,23 @@ export function initTheme(): void {
   else media.addListener?.(mediaHandler);
 }
 
+function withTransition(update: () => void): void {
+  if (typeof document === 'undefined') {
+    update();
+    return;
+  }
+  const root = document.documentElement;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) {
+    update();
+    return;
+  }
+  window.clearTimeout(transitionTimer);
+  root.classList.add('theme-switching');
+  update();
+  transitionTimer = window.setTimeout(() => root.classList.remove('theme-switching'), 360);
+}
+
 export function setDarkMode(on: boolean): void {
   saved = on ? 'dark' : 'light';
   theme.dark = on;
@@ -65,5 +83,5 @@ export function setDarkMode(on: boolean): void {
   } catch {
     // Ignore persistence failures; the choice still applies for this session.
   }
-  apply();
+  withTransition(apply);
 }
