@@ -74,7 +74,7 @@
         transform var(--dur-fast) var(--ease-out);
     }
     .month-cell {
-      animation: month-in var(--dur-med) var(--ease-out) calc(var(--i, 0) * 18ms) both;
+      animation: month-in var(--dur-med) var(--ease-out) calc(var(--i, 0) * var(--stagger)) both;
     }
     @keyframes month-in {
       from { opacity: 0; transform: translateY(4px) scale(0.98); }

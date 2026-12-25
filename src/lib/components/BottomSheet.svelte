@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
   import { fade } from 'svelte/transition';
-  import { DUR, easeAppleOut } from '$lib/motion';
+  import { DUR, EASE_OUT_CSS, easeAppleOut, sheetSlide } from '$lib/motion';
   import { motionPrefs } from '$lib/motionState.svelte';
 
   let {
@@ -31,24 +31,10 @@
   });
   const scrimMotion = $derived({ duration: reducedMotion ? 0 : DUR.fast });
 
-  // Slide up while settling from a subtle scale, so the sheet feels connected
-  // to the FAB. Once entered, transform is gone and drag-to-dismiss owns it.
-  function sheetTransition(
-    _node: Element,
-    { duration, easing }: { duration: number; easing: (t: number) => number }
-  ) {
-    return {
-      duration,
-      easing,
-      css: (t: number) =>
-        `opacity: ${t}; transform: translateY(${(1 - t) * 28}px) scale(${0.98 + 0.02 * t});`
-    };
-  }
-
   const DISMISS_DISTANCE = 90;
   const DISMISS_VELOCITY = 0.5; // px/ms, downward
   const INTERACTIVE_SELECTOR = 'button, input, select, textarea, a, [contenteditable="true"]';
-  const SPRING_EASE = 'cubic-bezier(0.34, 1.56, 0.64, 1)';
+  const SPRING_EASE = EASE_OUT_CSS;
   const SPRING_MIN_MS = 160;
   const SPRING_MAX_MS = 320;
   // Upward overscroll: damped and capped so it reads as resistance, not travel.
@@ -263,7 +249,7 @@
     tabindex="-1"
     bind:this={sheetEl}
     onpointerdown={onPointerDown}
-    transition:sheetTransition={{ ...sheetMotion, duration: skipExit ? 0 : sheetMotion.duration }}
+    transition:sheetSlide={{ ...sheetMotion, duration: skipExit ? 0 : sheetMotion.duration }}
   >
     {@render children()}
   </div>

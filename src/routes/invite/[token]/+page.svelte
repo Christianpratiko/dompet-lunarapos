@@ -167,8 +167,8 @@
       animation: showcase-enter var(--dur-med) var(--ease-out) both;
     }
     .showcase-kicker { animation-delay: 0ms; }
-    .showcase-title { animation-delay: 50ms; }
-    .showcase-sub { animation-delay: 100ms; }
-    .invite-content { animation-delay: 150ms; }
+    .showcase-title { animation-delay: var(--stagger); }
+    .showcase-sub { animation-delay: calc(var(--stagger) * 2); }
+    .invite-content { animation-delay: calc(var(--stagger) * 3); }
   }
 </style>

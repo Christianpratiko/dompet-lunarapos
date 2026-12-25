@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { goto } from '$app/navigation';
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import { api } from '$lib/api';
   import { budget } from '$lib/stores/budget.svelte';
@@ -107,7 +108,20 @@
   }
 </script>
 
-<section class="view">
+<section class="view report-view">
+  <header class="report-head">
+    <button
+      type="button"
+      class="report-back"
+      aria-label="Kembali ke Rencana"
+      title="Kembali"
+      onclick={() => goto('/rencana')}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 19l-7-7 7-7" /></svg>
+    </button>
+    <h1 class="report-title">Laporan</h1>
+  </header>
+
   <div class="list-card report-controls">
     <div class="report-range-row">
       <span class="field-label">Rentang</span>

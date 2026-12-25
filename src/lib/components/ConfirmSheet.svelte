@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { fade, fly } from 'svelte/transition';
+  import { fade } from 'svelte/transition';
   import { confirmDialog, closeConfirm, runConfirm } from '$lib/stores/confirm.svelte';
-  import { DUR, easeAppleOut } from '$lib/motion';
+  import { DUR, easeAppleOut, sheetSlide } from '$lib/motion';
   import { motionPrefs } from '$lib/motionState.svelte';
 
   const sheetMotion = $derived({
@@ -36,7 +36,7 @@
       aria-modal="true"
       aria-label={confirmDialog.title}
       aria-busy={confirmDialog.busy}
-      transition:fly={{ y: 24, opacity: 0.01, ...sheetMotion }}
+      transition:sheetSlide={sheetMotion}
     >
       <div class="action-card">
         <div class="action-head">

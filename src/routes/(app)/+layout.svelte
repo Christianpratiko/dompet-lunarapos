@@ -72,6 +72,7 @@
   const monthText = $derived(periodLabel(data.month, cycleDay));
   const isCurrentMonth = $derived(data.month === currentPeriod(new Date(), cycleDay));
   const currentTab = $derived(tabPath(page.url.pathname));
+  const isReport = $derived(page.url.pathname === '/laporan' || page.url.pathname.startsWith('/laporan/'));
   // True while SvelteKit fetches the target route's code chunk (slow links).
   const navBusy = $derived(navigating.to !== null);
   const sheetOpen = $derived(
@@ -107,6 +108,23 @@
   let vtActive = false;
   let vtToken = 0;
 
+  // WebKit iOS snapshotting during same-document View Transitions can capture
+  // an empty frame, which reads as a blink when switching tabs. Fall back to
+  // the composited CSS entrance animation there.
+  function isIOSWebKit(): boolean {
+    if (typeof navigator === 'undefined') return false;
+    return (
+      /iP(hone|ad|od)/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    );
+  }
+
+  // Keep the outgoing view fully opaque underneath the incoming one so the
+  // screen never dips to the stage background mid-switch.
+  function holdOut(_node: Element, { duration }: { duration: number }) {
+    return { duration, css: () => 'opacity: 1;' };
+  }
+
   onNavigate((navigation) => {
     const from = navigation.from?.url;
     const to = navigation.to?.url;
@@ -122,6 +140,7 @@
       return;
     }
     if (motionPrefs.reduced) return;
+    if (isIOSWebKit()) return;
     if (typeof document === 'undefined' || typeof document.startViewTransition !== 'function') return;
 
     const tabIndex = (pathname: string) => TABS.findIndex((t) => t.path === pathname);
@@ -470,7 +489,7 @@
 
 <div class="stage">
   <div class="app-shell">
-    {#if !budget.loaded || data.household}
+    {#if (!budget.loaded || data.household) && !isReport}
       <AppHeader
         {monthText}
         {monthDir}
@@ -495,8 +514,8 @@
 
     <main
       class="scroll"
-      class:busy={(budget.loading && budget.loaded) || navBusy}
-      class:no-nav={!data.household}
+      class:busy={budget.loading && budget.loaded}
+      class:no-nav={!data.household || isReport}
       bind:this={scrollEl}
       aria-busy={budget.loading}
     >
@@ -527,7 +546,7 @@
               class:route-in={viewAnim === 'route'}
               class:month-next={viewAnim === 'next'}
               class:month-prev={viewAnim === 'prev'}
-              out:fade={{ duration: motionPrefs.reduced || viewAnim === 'none' ? 0 : DUR.fast }}
+              out:holdOut={{ duration: motionPrefs.reduced || viewAnim === 'none' ? 0 : DUR.med }}
             >
               {#if budget.error}
                 <div class="error-banner" role="alert">
@@ -547,7 +566,7 @@
       {/if}
     </main>
 
-    {#if data.household}
+    {#if data.household && !isReport}
       <TabBar tab={currentTab} open={sheetOpen} onAdd={viewer ? undefined : () => openAdd()} />
       {#if navBusy}
         <div class="nav-loading" role="status" aria-live="polite">

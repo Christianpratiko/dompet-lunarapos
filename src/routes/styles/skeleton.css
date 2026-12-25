@@ -12,7 +12,7 @@
     display: block;
     border-radius: var(--radius-pill);
     background: color-mix(in srgb, var(--fg) 8%, transparent);
-    animation: sk-pulse 1.4s ease-in-out infinite;
+    animation: sk-pulse 1.4s var(--ease-out) infinite;
   }
   .sk-short { width: 38%; height: 11px; }
   .sk-xl { width: 64%; height: 30px; border-radius: var(--radius-sm); }

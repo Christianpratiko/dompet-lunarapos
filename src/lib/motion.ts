@@ -58,6 +58,21 @@ export const DUR = {
   slow: 300
 } as const;
 
+export const EASE_OUT_CSS = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+/** Shared bottom-sheet enter/exit: slide up while settling from a subtle scale. */
+export function sheetSlide(
+  _node: Element,
+  { duration, easing }: { duration: number; easing: (t: number) => number }
+) {
+  return {
+    duration,
+    easing,
+    css: (t: number) =>
+      `opacity: ${t}; transform: translateY(${(1 - t) * 28}px) scale(${0.98 + 0.02 * t});`
+  };
+}
+
 /** Step between staggered rows when a list is updated in place. */
 export const STAGGER_MS = 30;
 

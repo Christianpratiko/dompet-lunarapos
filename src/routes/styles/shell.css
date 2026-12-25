@@ -120,7 +120,7 @@
     height: 100%;
     background: var(--accent);
     border-radius: var(--radius-pill);
-    animation: progress-slide 0.9s var(--ease) infinite;
+    animation: progress-slide 0.9s var(--ease-out) infinite;
   }
   @keyframes progress-in { from { opacity: 0; } to { opacity: 1; } }
   @keyframes progress-slide {
@@ -198,7 +198,6 @@
   .scroll {
     position: relative;
     flex: 1;
-    view-transition-name: app-view;
     overflow-y: auto;
     overscroll-behavior: none;
     padding-bottom: 112px;
@@ -211,7 +210,11 @@
   .view { padding: 16px 16px 24px; display: flex; flex-direction: column; gap: 20px; }
   /* Stack outgoing and incoming views in one grid cell so the crossfade
      overlaps without collapsing the scroll height mid-transition. */
-  .view-stack { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .view-stack {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    view-transition-name: app-view;
+  }
   .view-stage { grid-column: 1; grid-row: 1; }
   @keyframes view-route-in {
     from { opacity: 0; transform: translateY(6px); }

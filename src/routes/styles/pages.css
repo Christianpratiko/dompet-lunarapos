@@ -271,6 +271,78 @@
   }
 
   /* ---- reports ---- */
+  .report-view {
+    padding-top: 0;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    gap: var(--space-4);
+  }
+  .report-head {
+    position: sticky;
+    top: 0;
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-inline: -16px;
+    padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+    background: color-mix(in srgb, var(--surface-warm) 92%, transparent);
+    backdrop-filter: saturate(180%) blur(18px);
+    -webkit-backdrop-filter: saturate(180%) blur(18px);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: scroll()) {
+      .report-head::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        box-shadow: var(--elev-soft);
+        opacity: 0;
+        animation: report-head-elevate linear both;
+        animation-timeline: --main-scroll;
+        animation-range: 0 12px;
+      }
+      @keyframes report-head-elevate { to { opacity: 1; } }
+    }
+  }
+  .report-back {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent);
+    border-radius: 50%;
+    background: var(--bg);
+    color: var(--fg);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    box-shadow: var(--elev-soft);
+  }
+  .report-back svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .report-title {
+    font-size: 1.0625rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    min-width: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .report-back:not(:disabled) {
+      transition:
+        background-color var(--dur-fast) var(--ease-out),
+        transform var(--dur-fast) var(--ease-out);
+    }
+  }
+  .report-back:not(:disabled):hover { background: var(--surface-warm); }
+  .report-back:not(:disabled):active { transform: scale(var(--press-scale)); }
   .report-controls { padding: 0; }
   .report-range-row { padding: 13px 16px; display: flex; flex-direction: column; gap: var(--space-2); }
   .report-range-row .field-label { padding: 0; }

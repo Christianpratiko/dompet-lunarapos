@@ -311,6 +311,11 @@ Reference values are CSS px at the default root size; implementation uses the
   chips under the toolbar plus `Hapus semua`. The summary card carries total
   spend and count; per-category totals are a single horizontally scrolling
   chip row (`ketuk untuk filter`), not a wrapping wall of pills.
+- **Laporan:** full-screen route (`/laporan`) without the top header or bottom
+  dock. A thin sticky bar at the top holds a 40px circular back button (top
+  left, `goto('/rencana')`) and the `Laporan` title; it gains a hairline/shadow
+  once the content scrolls under it. Content uses `.report-view` with the
+  regular view gutters.
 - **Family management sheet:** compact name card with an inline `Simpan`
   button; member rows use a trailing role tag on the email line and a 30px
   remove icon instead of a stacked text action. `+ Undang` sits in the members

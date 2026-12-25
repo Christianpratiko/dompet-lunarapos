@@ -66,7 +66,7 @@
     stroke: var(--accent);
     stroke-width: 4;
     stroke-linecap: round;
-    animation: ring-sweep 1.6s var(--ease) infinite;
+    animation: ring-sweep 1.6s var(--ease-out) infinite;
   }
   @keyframes ring-rotate {
     to { transform: rotate(360deg); }

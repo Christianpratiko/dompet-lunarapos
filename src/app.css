@@ -68,11 +68,11 @@
   --radius-pill: 980px;
 
   /* motion & focus */
-  --ease: cubic-bezier(0.28, 0, 0.22, 1);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --dur-fast: 150ms;
   --dur-med: 240ms;
   --dur-slow: 300ms;
+  --dur-flash: 900ms;
   --stagger: 30ms;
   --press-scale: 0.97;
   --focus-ring: 0 0 0 4px color-mix(in oklab, var(--accent), transparent 65%);
@@ -227,10 +227,10 @@ button { cursor: pointer; }
     from { opacity: 0; transform: translateY(-2px); }
     to { opacity: 1; transform: translateY(0); }
   }
-  :where(button, a.btn, .acct-card):not(:disabled):not(.scrim):not(.scan-hit):not(.scan-drop) {
+  :where(button, a.btn, a.settings-row, .acct-card):not(:disabled):not(.scrim):not(.scan-hit):not(.scan-drop) {
     transition: transform var(--dur-fast) var(--ease-out);
   }
-  :where(button, a.btn, .acct-card):not(:disabled):not(.scrim):not(.scan-hit):not(.scan-drop):active {
+  :where(button, a.btn, a.settings-row, .acct-card):not(:disabled):not(.scrim):not(.scan-hit):not(.scan-drop):active {
     transform: scale(var(--press-scale));
   }
   .tabbar a {
@@ -375,7 +375,7 @@ html[data-vt-kind="tab"][data-vt-dir="back"]::view-transition-new(app-view) {
     inset: 0;
     pointer-events: none;
     background: color-mix(in srgb, var(--accent) 14%, transparent);
-    animation: row-new-flash 900ms var(--ease-out) both;
+    animation: row-new-flash var(--dur-flash) var(--ease-out) both;
   }
   @keyframes row-new-flash {
     0% { opacity: 0; }

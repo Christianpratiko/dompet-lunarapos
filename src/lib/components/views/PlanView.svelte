@@ -372,17 +372,23 @@
       </button>
     {/if}
 
-    <div class="settings-row export-row">
+    <button
+      type="button"
+      class="settings-row export-row"
+      onclick={() => exportData('csv')}
+      disabled={exporting !== null}
+      aria-busy={exporting === 'csv'}
+    >
       <span class="settings-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24"><path d="M12 16V5m0 0l-4 4m4-4l4 4M5 20h14" /></svg>
       </span>
       <span class="row-main">
         <span class="row-title">Ekspor Data</span>
       </span>
-      <button type="button" class="ghost-pill export-btn" onclick={() => exportData('csv')} disabled={exporting !== null} aria-busy={exporting === 'csv'}>
+      <span class="ghost-pill export-btn" aria-hidden="true">
         {exporting === 'csv' ? 'Menyiapkan…' : 'Ekspor CSV'}
-      </button>
-    </div>
+      </span>
+    </button>
 
     {#if auth.user}
       <div class="row account-row">

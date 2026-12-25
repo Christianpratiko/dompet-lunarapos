@@ -318,10 +318,10 @@
       animation: login-enter var(--dur-med) var(--ease-out) both;
     }
     .brand-tile { animation-delay: 0ms; }
-    .login-title { animation-delay: 30ms; }
-    .login-lead { animation-delay: 60ms; }
-    .login-action { animation-delay: 90ms; }
-    .login-foot { animation-delay: 120ms; }
+    .login-title { animation-delay: var(--stagger); }
+    .login-lead { animation-delay: calc(var(--stagger) * 2); }
+    .login-action { animation-delay: calc(var(--stagger) * 3); }
+    .login-foot { animation-delay: calc(var(--stagger) * 4); }
   }
   @media (max-height: 32rem) {
     .login-main { justify-content: flex-start; padding-block-start: var(--space-2); }
