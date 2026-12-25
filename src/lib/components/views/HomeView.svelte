@@ -147,9 +147,8 @@
         <span class="metric-value"><AnimatedNumber animateOnMount={intro} value={summary.totalPlanned} /></span>
       </div>
       <div class="metric separated">
-        <span class="metric-label">Sisa Anggaran</span>
-        <span class="metric-line">
-          <span class="metric-value" class:red={remaining < 0}><AnimatedNumber animateOnMount={intro} value={remaining} /></span>
+        <span class="metric-head">
+          <span class="metric-label">Sisa Anggaran</span>
           <button
             type="button"
             class="metric-copy"
@@ -163,6 +162,7 @@
             </svg>
           </button>
         </span>
+        <span class="metric-value" class:red={remaining < 0}><AnimatedNumber animateOnMount={intro} value={remaining} /></span>
       </div>
     </div>
   </div>
