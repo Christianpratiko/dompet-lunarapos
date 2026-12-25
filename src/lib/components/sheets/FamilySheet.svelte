@@ -6,10 +6,10 @@
   import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
   import { motionPrefs } from '$lib/motionState.svelte';
   import { api } from '$lib/api';
-  import { deleteHousehold, leaveHousehold, renameHousehold, setHouseholdCycleStartDay } from '$lib/stores/budget.svelte';
+  import { budget, deleteHousehold, leaveHousehold, load, renameHousehold, setHouseholdCycleStartDay } from '$lib/stores/budget.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
-  import type { HouseholdMember, HouseholdWithMembers } from '$lib/types';
+  import type { HouseholdMember, HouseholdRole, HouseholdWithMembers } from '$lib/types';
 
   let { onClose, onActiveChanged }: { onClose: () => void; onActiveChanged: () => void } = $props();
 
@@ -23,11 +23,16 @@
   let cycleDraft = $state<number | null>(1);
   let savingCycle = $state(false);
   let inviting = $state(false);
+  let inviteRole = $state<'editor' | 'viewer'>('editor');
   let inviteUrl = $state('');
+  let inviteUrlRole = $state<'editor' | 'viewer'>('editor');
+  let updatingRoleId = $state<string | null>(null);
   let inviteOpen = $state(false);
   let dangerOpen = $state(false);
 
   const isOwner = $derived(active?.role === 'owner');
+  const roleLabel = (role: HouseholdRole): string =>
+    role === 'owner' ? 'Pemilik' : role === 'viewer' ? 'Hanya lihat' : 'Penyunting';
   const cycleValid = $derived(cycleDraft !== null && Number.isInteger(cycleDraft) && cycleDraft >= 1 && cycleDraft <= 31);
   const cycleChanged = $derived(cycleValid && cycleDraft !== (active?.cycleStartDay ?? 1));
   const canLeave = $derived(!!active && (!isOwner || active.members.length > 1));
@@ -90,8 +95,9 @@
     inviting = true;
     error = null;
     try {
-      const inv = await api.createInvite(active.id);
+      const inv = await api.createInvite(active.id, inviteRole);
       inviteUrl = inv.url;
+      inviteUrlRole = inviteRole;
     } catch (e) {
       error = e instanceof Error ? e.message : 'Gagal membuat tautan undangan';
     } finally {
@@ -100,12 +106,31 @@
   }
 
   function toggleInvite() {
+    if (!isOwner) return;
     if (inviteOpen) {
       inviteOpen = false;
       return;
     }
     inviteOpen = true;
     if (!inviteUrl) void makeInvite();
+  }
+
+  async function changeRole(member: HouseholdMember, role: 'editor' | 'viewer') {
+    const current = active;
+    if (!current || !isOwner || member.role === 'owner' || updatingRoleId) return;
+    if (member.role === role) return;
+    updatingRoleId = member.id;
+    error = null;
+    try {
+      await api.setMemberRole(current.id, member.id, role);
+      showToast('Peran diperbarui');
+      await loadFamily();
+      void load(budget.state.month, { quiet: true });
+    } catch (e) {
+      error = e instanceof Error ? e.message : 'Gagal mengubah peran anggota.';
+    } finally {
+      updatingRoleId = null;
+    }
   }
 
   async function copyInvite() {
@@ -120,7 +145,7 @@
 
   function removeMember(member: HouseholdMember) {
     const current = active;
-    if (!current) return;
+    if (!current || !isOwner) return;
     askConfirm(
       'Keluarkan Anggota?',
       `${member.name ?? member.email} akan dikeluarkan dari ${current.name} dan tidak lagi bisa melihat data keluarga ini.`,
@@ -187,11 +212,11 @@
       <form class="card family-card" onsubmit={(e) => { e.preventDefault(); void saveName(); }}>
         <label class="family-label" for="family-name">Nama keluarga</label>
         <div class="family-name-edit">
-          <input id="family-name" type="text" maxlength="80" bind:value={nameDraft} />
+          <input id="family-name" type="text" maxlength="80" bind:value={nameDraft} disabled={!isOwner} />
           <button
             type="submit"
             class="inline-save"
-            disabled={savingName || !nameDraft.trim() || nameDraft.trim() === active.name}
+            disabled={!isOwner || savingName || !nameDraft.trim() || nameDraft.trim() === active.name}
           >
             {savingName ? 'Menyimpan…' : 'Simpan'}
           </button>
@@ -210,17 +235,22 @@
             max="31"
             step="1"
             bind:value={cycleDraft}
+            disabled={!isOwner}
           />
           <button
             type="submit"
             class="inline-save"
-            disabled={savingCycle || !cycleChanged}
+            disabled={!isOwner || savingCycle || !cycleChanged}
           >
             {savingCycle ? 'Menyimpan…' : 'Simpan'}
           </button>
         </div>
         <p class="family-hint">Pakai tanggal gajian, misal 27 berarti periode 27–26. Tanggal 1 = bulan kalender.</p>
       </form>
+
+      {#if !isOwner}
+        <p class="family-hint owner-hint">Hanya pemilik yang bisa mengelola nama, periode, peran, dan undangan keluarga.</p>
+      {/if}
 
       <section class="section">
         <div class="section-head members-head">
@@ -233,7 +263,7 @@
             class="soft-link-btn blue"
             aria-expanded={inviteOpen}
             aria-controls="family-invite-panel"
-            disabled={inviting}
+            disabled={!isOwner || inviting}
             onclick={toggleInvite}
           >
             {inviting ? 'Membuat…' : inviteOpen ? 'Tutup' : '+ Undang'}
@@ -255,9 +285,22 @@
                 <span class="row-title">{m.name ?? m.email}</span>
                 <span class="row-sub member-meta">
                   <span class="member-email">{m.email}</span>
-                  <span class="role-tag">{m.role === 'owner' ? 'Pemilik' : 'Anggota'}</span>
+                  <span class="role-tag" class:readonly={m.role === 'viewer'}>{roleLabel(m.role)}</span>
                 </span>
               </div>
+              {#if isOwner && m.role !== 'owner'}
+                <label class="sr-only" for="member-role-{m.id}">Peran {m.name ?? m.email}</label>
+                <select
+                  id="member-role-{m.id}"
+                  class="role-select"
+                  value={m.role}
+                  disabled={updatingRoleId !== null}
+                  onchange={(e) => changeRole(m, e.currentTarget.value as 'editor' | 'viewer')}
+                >
+                  <option value="editor">Penyunting</option>
+                  <option value="viewer">Hanya lihat</option>
+                </select>
+              {/if}
               {#if isOwner && m.role !== 'owner'}
                 <button
                   type="button"
@@ -280,8 +323,20 @@
             in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, easing: easeAppleOut }}
             out:fade={{ duration: reducedMotion ? 0 : DUR.fast, easing: easeAppleOut }}
           >
+            {#if isOwner}
+              <div class="invite-role-row" role="group" aria-label="Peran undangan">
+                <label class="invite-role-option">
+                  <input type="radio" name="invite-role" value="editor" bind:group={inviteRole} disabled={inviting} />
+                  <span>Penyunting</span>
+                </label>
+                <label class="invite-role-option">
+                  <input type="radio" name="invite-role" value="viewer" bind:group={inviteRole} disabled={inviting} />
+                  <span>Hanya lihat</span>
+                </label>
+              </div>
+            {/if}
             {#if inviteUrl}
-              <p class="invite-copy">Berlaku 7 hari dan hanya bisa dipakai sekali.</p>
+              <p class="invite-copy">Untuk {roleLabel(inviteUrlRole)} · berlaku 7 hari dan hanya bisa dipakai sekali.</p>
               <div class="invite-link-row">
                 <p class="invite-url">{inviteUrl}</p>
                 <button type="button" class="invite-copy-btn" onclick={copyInvite}>Salin</button>
@@ -391,6 +446,44 @@
     line-height: 1.4;
   }
   .member-kick { width: 30px; height: 30px; font-size: 0.6875rem; }
+  .role-tag.readonly { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+  .role-select {
+    flex: none;
+    min-block-size: 30px;
+    max-inline-size: 108px;
+    padding: 0 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg);
+    color: var(--fg);
+    font-family: inherit;
+    font-size: 0.6875rem;
+    font-weight: 500;
+  }
+  .role-select:disabled { opacity: 0.5; }
+  .owner-hint { padding-inline: 4px; }
+  .invite-role-row { display: flex; gap: 6px; }
+  .invite-role-option {
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-block-size: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--bg);
+    color: var(--fg-2);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .invite-role-option:has(input:checked) {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .invite-role-option input { accent-color: var(--accent); }
 
   .invite-panel {
     background: var(--bg);

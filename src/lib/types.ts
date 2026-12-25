@@ -54,17 +54,86 @@ export interface HistoryTransaction extends Transaction {
   categoryName?: string;
 }
 
+export type HistorySort = 'date_desc' | 'date_asc' | 'amount_desc' | 'amount_asc';
+
 export interface HistoryQuery {
   from?: string;
   to?: string;
   accountId?: string;
   categoryId?: string;
   q?: string;
+  minAmount?: number;
+  maxAmount?: number;
+  sort?: HistorySort;
   limit?: number;
   offset?: number;
 }
 
-type HouseholdRole = 'owner' | 'member';
+export interface HistoryCategoryTotal {
+  categoryId: string | null;
+  name: string;
+  amount: number;
+  count: number;
+}
+
+export interface HistoryResponse {
+  transactions: HistoryTransaction[];
+  total: number;
+  totalAmount: number;
+  byCategory: HistoryCategoryTotal[];
+}
+
+export type HouseholdRole = 'owner' | 'editor' | 'viewer';
+
+export interface MonthReportCategory {
+  categoryId: string;
+  name: string;
+  group: 'fixed' | 'variable';
+  planned: number;
+  actual: number;
+}
+
+export interface MonthReport {
+  month: string;
+  income: number;
+  fixedPlanned: number;
+  fixedActual: number;
+  variablePlanned: number;
+  variableActual: number;
+  totalPlanned: number;
+  totalActual: number;
+  byCategory: MonthReportCategory[];
+}
+
+export interface ReportsResponse {
+  end: string;
+  months: MonthReport[];
+}
+
+export type ImportRowStatus = 'ok' | 'error' | 'duplicate';
+
+export interface ImportRow {
+  line: number;
+  date: string;
+  amount: number;
+  account: string;
+  accountId: string | null;
+  category: string;
+  categoryId: string | null;
+  note: string;
+  status: ImportRowStatus;
+  error?: string;
+}
+
+export interface ImportPreview {
+  rows: ImportRow[];
+  summary: { total: number; ok: number; errors: number; duplicates: number };
+}
+
+export interface ImportResult {
+  imported: number;
+  skipped: number;
+}
 
 export interface HouseholdRef {
   id: string;
@@ -72,6 +141,7 @@ export interface HouseholdRef {
   role: HouseholdRole;
   cycleStartDay: number;
   memberCount?: number;
+  members?: HouseholdMember[];
 }
 
 export interface HouseholdMember {

@@ -9,7 +9,7 @@ docker compose up --build -d
 ```
 
 - App: http://localhost:3000
-- API: `/api/health`, `/api/state?month=YYYY-MM`, `/api/transactions`, `/api/categories/:id/planned`, `/api/categories/:id/actual`, `/api/accounts`, `/api/months/copy`, `/api/households`, `/api/invites/:token`, `/api/ai/chat`
+- API: `/api/health`, `/api/state?month=YYYY-MM`, `/api/transactions`, `/api/categories/:id/planned`, `/api/categories/:id/actual`, `/api/accounts`, `/api/months/copy`, `/api/households`, `/api/invites/:token`, `/api/events`, `/api/reports`, `/api/import`, `/api/ai/chat`
 - DB: Postgres lokal di container `db` (`postgres:18-alpine`, volume `pgdata`, port `127.0.0.1:5432`); `DATABASE_URL` default ke `db` di compose
 - Layanan OCR berjalan sebagai container `ocr` di stack compose yang sama.
 
@@ -60,18 +60,64 @@ staging di `https://dompet-staging.lunara-pos.web.id`; daftarkan
 
 Setiap pengguna hanya bisa tergabung di **satu keluarga**. Saat pertama login,
 pengguna memilih **Buat Keluarga** (menjadi pemilik) atau **Ikut Keluarga**
-dengan menempel tautan/kode undangan (menjadi anggota). Selama sudah tergabung,
-aplikasi tidak mengizinkan membuat keluarga lain atau menerima undangan
-keluarga lain; pengguna harus keluar dulu. Dari tab **Rencana → Keluarga →
-Kelola**, pengguna bisa mengganti nama keluarga, mengeluarkan anggota (khusus
-pemilik), keluar dari keluarga, menghapus keluarga (khusus pemilik; menghapus
-seluruh data dan mengeluarkan semua anggota), dan membuat tautan undangan
-(berlaku 7 hari, sekali pakai). Jika pemilik keluar dan masih ada anggota lain,
-kepemilikan pindah otomatis ke anggota yang paling lama bergabung; pemilik
-tunggal tidak bisa keluar tetapi bisa menghapus keluarganya. Setelah keluar
-atau menghapus keluarga, pengguna kembali ke layar pilihan buat/gabung
-keluarga dan bisa bergabung ke akun/keluarga lain lewat undangan. Anggota
-keluarga melihat dan mengubah data yang sama; data antar-keluarga terisolasi.
+dengan menempel tautan/kode undangan. Selama sudah tergabung, aplikasi tidak
+mengizinkan membuat keluarga lain atau menerima undangan keluarga lain;
+pengguna harus keluar dulu. Dari tab **Rencana → Keluarga → Kelola**, pemilik
+bisa mengganti nama/periode keluarga, mengubah peran anggota, mengeluarkan
+anggota, menghapus keluarga (menghapus seluruh data dan mengeluarkan semua
+anggota), dan membuat tautan undangan (berlaku 7 hari, sekali pakai, role
+`editor` atau `viewer`). Semua anggota bisa keluar dari keluarga; jika pemilik
+keluar dan masih ada anggota lain, kepemilikan pindah otomatis ke anggota yang
+paling lama bergabung; pemilik tunggal tidak bisa keluar tetapi bisa menghapus
+keluarganya. Setelah keluar atau menghapus keluarga, pengguna kembali ke layar
+pilihan buat/gabung keluarga dan bisa bergabung ke akun/keluarga lain lewat
+undangan.
+
+### Peran anggota
+
+- **Pemilik (`owner`)** — semua aksi, termasuk mengelola keluarga, anggota,
+  undangan, rename/cycle, dan menghapus keluarga.
+- **Penyunting (`editor`)** — membaca data, mencatat/mengubah transaksi,
+  rencana, kategori, akun, impor CSV, dan AI chat; tidak bisa mengelola anggota.
+- **Hanya lihat (`viewer`)** — membaca data, laporan, riwayat, dan AI chat
+  (saran tanpa simpan); semua mutasi data ditolak `403 read_only`, aksi
+  manajemen keluarga ditolak `403 owner_only`.
+
+Peran lama `member` dimigrasikan otomatis ke `editor` saat boot. Data
+antar-keluarga terisolasi; perubahan disiarkan ke perangkat lain lewat SSE.
+
+## Fitur data
+
+- **Riwayat dalam** (`GET /api/transactions`): filter `from`, `to`,
+  `accountId`, `categoryId`, `q`, `minAmount`, `maxAmount` (>= 0, selain itu
+  `400 invalid_amount`), urutan `sort` (`date_desc` default, `date_asc`,
+  `amount_desc`, `amount_asc`, selain itu `400 invalid_sort`). Respons:
+  `{ transactions, total, totalAmount, byCategory }`; `totalAmount` dan
+  `byCategory` (`{ categoryId, name, amount, count }`, kategori kosong menjadi
+  `'Tanpa kategori'`, urut amount desc) dihitung atas semua baris yang cocok
+  tanpa limit/offset.
+- **Realtime** (`GET /api/events`): SSE per keluarga (`event: change`, data
+  `{ householdId, kind }`, heartbeat `: ping` tiap 25 detik). Setiap mutasi
+  sukses memancarkan satu event; klien me-refresh state (debounce 300 ms)
+  tanpa reload manual. Hub in-memory cukup untuk satu container Express; jika
+  nanti multi-instance perlu pub/sub bersama (mis. Redis/Postgres NOTIFY).
+- **Impor CSV**: `POST /api/import/preview` dan `POST /api/import` body
+  `{ csv, accountId? }`. Header Indonesia
+  `tanggal,rekening,kategori,catatan,nominal,diinput_oleh` atau Inggris
+  `date,account,category,note,amount`; parser RFC4180 (kutip, koma/newline
+  dalam kutip, BOM); nominal `Rp 25.000` / `25.000` / `25,5` / `25000`;
+  tanggal `YYYY-MM-DD` / `YYYY/MM/DD`; rekening dan kategori dicocokkan
+  case-insensitive (kategori income per baris error); duplikat terhadap DB dan
+  baris CSV sebelumnya ditandai `duplicate`; hanya baris `ok` yang diimpor
+  dalam satu transaksi DB. Error: `400 empty_csv`, `400 invalid_csv`,
+  `403 read_only`. Hanya pemilik/penyunting.
+- **Laporan bulanan** (`GET /api/reports?months=N&end=YYYY-MM`): `months`
+  1..24 (default 6, di-clamp), `end` default bulan berjalan WIB, format salah
+  `400 invalid_month`. Tiap bulan memakai periode `cycleStartDay` keluarga:
+  `{ month, income, fixedPlanned, fixedActual, variablePlanned,
+  variableActual, totalPlanned, totalActual, byCategory }`, urut kronologis
+  naik; `byCategory` hanya kategori fixed/variable dengan planned atau actual
+  > 0.
 
 ## Arsitektur
 

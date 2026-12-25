@@ -4,7 +4,8 @@
   import { fade } from 'svelte/transition';
   import { goto, onNavigate, preloadCode } from '$app/navigation';
   import { navigating, page } from '$app/state';
-  import { budget, load, retryLoad, syncPending } from '$lib/stores/budget.svelte';
+  import { budget, isViewer, load, retryLoad, syncPending, VIEWER_ERROR } from '$lib/stores/budget.svelte';
+  import { startRealtime, stopRealtime } from '$lib/stores/realtime.svelte';
   import { initOutbox, outbox } from '$lib/stores/outbox.svelte';
   import { network } from '$lib/stores/network.svelte';
   import { signOut } from '$lib/stores/auth.svelte';
@@ -284,6 +285,15 @@
   onDestroy(() => {
     cleanupOutbox?.();
     cleanupOutbox = null;
+    stopRealtime();
+  });
+
+  const viewer = $derived(isViewer());
+
+  $effect(() => {
+    const id = budget.loaded ? (budget.state.household?.id ?? null) : null;
+    if (id) startRealtime(id);
+    else stopRealtime();
   });
 
   onMount(() => {
@@ -320,12 +330,20 @@
   }
 
   function openAdd(prefillCategory?: string) {
+    if (isViewer()) {
+      showToast(VIEWER_ERROR, 'error');
+      return;
+    }
     addSuggestion = null;
     addPrefillCategory = prefillCategory ?? '';
     addOpen = true;
   }
 
   function openAddForCategory(categoryId: string) {
+    if (isViewer()) {
+      showToast(VIEWER_ERROR, 'error');
+      return;
+    }
     detailCatId = null;
     openAdd(`var:${categoryId}`);
   }
@@ -399,6 +417,7 @@
 
   async function handleLogout() {
     if (shell.loggingOut) return;
+    stopRealtime();
     shell.loggingOut = true;
     try {
       await signOut();
@@ -458,6 +477,7 @@
         onNext={() => changeMonth(1)}
         onPickMonth={() => (monthOpen = true)}
         onAi={data.household ? () => (aiOpen = true) : undefined}
+        readonly={viewer}
       />
     {/if}
 
@@ -522,7 +542,7 @@
     </main>
 
     {#if data.household}
-      <TabBar tab={currentTab} open={sheetOpen} onAdd={() => openAdd()} />
+      <TabBar tab={currentTab} open={sheetOpen} onAdd={viewer ? undefined : () => openAdd()} />
       {#if navBusy}
         <div class="nav-loading" role="status" aria-live="polite">
           <span class="nav-spinner" aria-hidden="true"></span>

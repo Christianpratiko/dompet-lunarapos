@@ -8,8 +8,9 @@
   import { auth } from '$lib/stores/auth.svelte';
   import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
   import { motionPrefs } from '$lib/motionState.svelte';
-  import { formatNumber, shortDate, txActors } from '$lib/money';
-  import type { HistoryTransaction, HouseholdMember } from '$lib/types';
+  import { formatNumber, parseAmount, shortDate, txActors } from '$lib/money';
+  import { amountInput } from '$lib/amountInput';
+  import type { HistoryCategoryTotal, HistorySort, HistoryTransaction, HouseholdMember } from '$lib/types';
   import type { Shell } from '$lib/shell';
 
   const shell = getContext<Shell>('shell');
@@ -19,8 +20,13 @@
   let accountId = $state('');
   let categoryId = $state('');
   let q = $state('');
+  let minAmount = $state('');
+  let maxAmount = $state('');
+  let sort = $state<HistorySort>('date_desc');
   let rows = $state<HistoryTransaction[]>([]);
   let total = $state(0);
+  let totalAmount = $state(0);
+  let byCategory = $state<HistoryCategoryTotal[]>([]);
   let loading = $state(false);
   let error = $state('');
   let offset = $state(0);
@@ -84,12 +90,17 @@
         accountId: accountId || undefined,
         categoryId: categoryId || undefined,
         q: q.trim() || undefined,
+        minAmount: minAmount.trim() === '' ? undefined : parseAmount(minAmount),
+        maxAmount: maxAmount.trim() === '' ? undefined : parseAmount(maxAmount),
+        sort,
         limit: PAGE,
         offset: nextOffset
       });
       if (mySeq !== seq) return;
       rows = reset ? res.transactions : [...rows, ...res.transactions];
       total = res.total;
+      totalAmount = res.totalAmount;
+      byCategory = res.byCategory;
       offset = nextOffset + res.transactions.length;
     } catch (err) {
       if (mySeq !== seq) return;
@@ -112,20 +123,54 @@
     }, 250);
   }
 
-  // Filter changes (not search) reload immediately. Untrack the fetch: it
-  // reads network.pending (trackRequest) and the query fields, which would
-  // otherwise become effect dependencies and re-trigger endlessly when the
-  // request settles.
+  function toggleCategory(id: string) {
+    categoryId = categoryId === id ? '' : id;
+  }
+
+  // Filter changes reload immediately; q/min/max debounce. Untrack the fetch:
+  // it reads network.pending and query fields, which would otherwise become
+  // effect dependencies and re-trigger when the request settles.
+  let lastQuery: {
+    fromMonth: string;
+    toMonth: string;
+    accountId: string;
+    categoryId: string;
+    sort: HistorySort;
+    q: string;
+    minAmount: string;
+    maxAmount: string;
+  } | null = null;
+
   $effect(() => {
-    fromMonth;
-    toMonth;
-    accountId;
-    categoryId;
+    const current = { fromMonth, toMonth, accountId, categoryId, sort, q, minAmount, maxAmount };
+    const prev = lastQuery;
+    lastQuery = current;
+    if (!prev) {
+      untrack(() => {
+        void runSearch();
+      });
+      return;
+    }
+    const immediate =
+      prev.fromMonth !== current.fromMonth ||
+      prev.toMonth !== current.toMonth ||
+      prev.accountId !== current.accountId ||
+      prev.categoryId !== current.categoryId ||
+      prev.sort !== current.sort;
+    const debounced =
+      prev.q !== current.q ||
+      prev.minAmount !== current.minAmount ||
+      prev.maxAmount !== current.maxAmount;
+    if (!immediate && !debounced) return;
     if (searchTimer) clearTimeout(searchTimer);
     searchTimer = null;
-    untrack(() => {
-      void runSearch();
-    });
+    if (immediate) {
+      untrack(() => {
+        void runSearch();
+      });
+    } else {
+      scheduleSearch();
+    }
   });
 
   // Refresh after local mutations while a sheet is open (edits/undo).
@@ -174,6 +219,35 @@
       </select>
     </div>
     <div class="form-row">
+      <label for="history-min">Nominal Min</label>
+      <input
+        id="history-min"
+        type="text"
+        inputmode="numeric"
+        placeholder="Tanpa batas"
+        use:amountInput={{ value: minAmount, oninput: (v) => (minAmount = v) }}
+      />
+    </div>
+    <div class="form-row">
+      <label for="history-max">Nominal Max</label>
+      <input
+        id="history-max"
+        type="text"
+        inputmode="numeric"
+        placeholder="Tanpa batas"
+        use:amountInput={{ value: maxAmount, oninput: (v) => (maxAmount = v) }}
+      />
+    </div>
+    <div class="form-row">
+      <label for="history-sort">Urutkan</label>
+      <select id="history-sort" bind:value={sort}>
+        <option value="date_desc">Terbaru</option>
+        <option value="date_asc">Terlama</option>
+        <option value="amount_desc">Terbesar</option>
+        <option value="amount_asc">Terkecil</option>
+      </select>
+    </div>
+    <div class="form-row">
       <label for="history-q">Cari</label>
       <input
         id="history-q"
@@ -189,6 +263,48 @@
     <div class="error-banner history-error" role="alert">
       <span>{error}</span>
       <button type="button" onclick={() => runSearch()} disabled={loading}>Coba lagi</button>
+    </div>
+  {/if}
+
+  <div class="card history-summary" aria-label="Ringkasan hasil filter">
+    <div class="history-summary-main">
+      <span class="muted-small">Total Pengeluaran</span>
+      <span class="history-summary-amount money">Rp <AnimatedNumber value={totalAmount} /></span>
+    </div>
+    <div class="history-summary-count">
+      <span class="muted-small">Jumlah</span>
+      <span class="history-summary-count-value money"><AnimatedNumber value={total} /> transaksi</span>
+    </div>
+  </div>
+
+  {#if byCategory.length > 0}
+    <div class="section">
+      <div class="section-head">
+        <h2>Per Kategori</h2>
+        <span class="muted-small">ketuk untuk filter</span>
+      </div>
+      <div class="history-chips">
+        {#each byCategory as cat (cat.categoryId ?? 'none')}
+          {@const catId = cat.categoryId}
+          {#if catId}
+            <button
+              type="button"
+              class="ghost-pill history-chip"
+              class:active={categoryId === catId}
+              aria-pressed={categoryId === catId}
+              onclick={() => toggleCategory(catId)}
+            >
+              <span class="history-chip-name">{cat.name}</span>
+              <span class="history-chip-meta tnum">Rp {formatNumber(cat.amount)} · {cat.count}x</span>
+            </button>
+          {:else}
+            <span class="ghost-pill history-chip static">
+              <span class="history-chip-name">{cat.name || 'Tanpa kategori'}</span>
+              <span class="history-chip-meta tnum">Rp {formatNumber(cat.amount)} · {cat.count}x</span>
+            </span>
+          {/if}
+        {/each}
+      </div>
     </div>
   {/if}
 

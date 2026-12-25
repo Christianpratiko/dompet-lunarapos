@@ -5,7 +5,7 @@
   import { flip } from 'svelte/animate';
   import { DUR, STAGGER_MS, easeAppleOut, takeMountIntro } from '$lib/motion';
   import { motionPrefs } from '$lib/motionState.svelte';
-  import { copyPlanToMonth, renamePlanItem, setPlanned, deletePlanItem } from '$lib/stores/budget.svelte';
+  import { copyPlanToMonth, isViewer, renamePlanItem, setPlanned, deletePlanItem } from '$lib/stores/budget.svelte';
   import { auth } from '$lib/stores/auth.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
@@ -48,6 +48,10 @@
   } = $props();
 
   const initial = $derived((auth.user?.name ?? auth.user?.email ?? '?').slice(0, 1).toUpperCase());
+  const viewer = $derived(isViewer());
+  const roleLabel = $derived(
+    data.household?.role === 'owner' ? 'Pemilik' : data.household?.role === 'viewer' ? 'Hanya lihat' : 'Penyunting'
+  );
   let copyingPrev = $state(false);
   let exporting = $state<'csv' | null>(null);
   let busyCatId = $state<string | null>(null);
@@ -92,7 +96,7 @@
   });
 
   function startEdit(id: string, field: 'name' | 'amount') {
-    if (busyCatId) return;
+    if (busyCatId || viewer) return;
     editKey = `${id}:${field}`;
   }
 
@@ -102,7 +106,7 @@
   }
 
   async function copyPlanFromPrevMonth() {
-    if (copyingPrev) return;
+    if (copyingPrev || viewer) return;
     const target = shiftMonth(data.month, -1);
     copyingPrev = true;
     try {
@@ -171,6 +175,7 @@
   }
 
   function removePlanItem(group: CategoryGroup, cat: Category) {
+    if (viewer) return;
     const label = group === 'income' ? 'Pemasukan' : group === 'fixed' ? 'Pengeluaran Tetap' : 'Pengeluaran Harian';
     askConfirm(`Hapus ${label}?`, `Pos "${cat.name}" beserta datanya pada bulan ini akan dihapus.`, async () => {
       await deletePlanItem(cat.id);
@@ -213,7 +218,7 @@
               class="inline-name as-text"
               aria-label="Ubah nama {cat.name}"
               onclick={() => startEdit(cat.id, 'name')}
-              disabled={busyCatId !== null}
+              disabled={busyCatId !== null || viewer}
               in:fly={{ y: 2, opacity: 0, duration: !mounted || motionPrefs.reduced ? 0 : DUR.fast, easing: easeAppleOut }}
             >{cat.name}</button>
           {/if}
@@ -242,11 +247,13 @@
               class="inline-amount as-text {tone}"
               aria-label="Ubah rencana {cat.name}"
               onclick={() => startEdit(cat.id, 'amount')}
-              disabled={busyCatId !== null}
+              disabled={busyCatId !== null || viewer}
               in:fly={{ y: 2, opacity: 0, duration: !mounted || motionPrefs.reduced ? 0 : DUR.fast, easing: easeAppleOut }}
             ><AnimatedNumber value={cat.planned} /></button>
           {/if}
-          <button type="button" class="x-btn" aria-label="Hapus {cat.name}" onclick={() => removePlanItem(group, cat)} disabled={busyCatId !== null}>✕</button>
+          {#if !viewer}
+            <button type="button" class="x-btn" aria-label="Hapus {cat.name}" onclick={() => removePlanItem(group, cat)} disabled={busyCatId !== null}>✕</button>
+          {/if}
         </div>
       </div>
     {:else}
@@ -260,7 +267,7 @@
     <div class="plan-empty-hint">
       <p class="row-sub">Bulan ini belum punya pos anggaran.</p>
       <div class="plan-empty-actions">
-        <button type="button" class="ghost-pill" onclick={copyPlanFromPrevMonth} disabled={copyingPrev} aria-busy={copyingPrev}>
+        <button type="button" class="ghost-pill" onclick={copyPlanFromPrevMonth} disabled={copyingPrev || viewer} aria-busy={copyingPrev}>
           {copyingPrev ? 'Menyalin…' : 'Salin Bulan Lalu'}
         </button>
       </div>
@@ -272,11 +279,11 @@
       <h2>Pemasukan</h2>
       <span class="plan-total green">Rp <AnimatedNumber animateOnMount={intro} value={summary.income} /></span>
       {#if data.accounts.length > 1}
-        <button type="button" class="ghost-pill plan-split-btn" onclick={onOpenSplitAllocation} disabled={busyCatId !== null}>
+        <button type="button" class="ghost-pill plan-split-btn" onclick={onOpenSplitAllocation} disabled={busyCatId !== null || viewer}>
           Bagi Rekening
         </button>
       {/if}
-      <button type="button" class="plan-add-btn" aria-label="Tambah pemasukan" title="Tambah pemasukan" onclick={() => onOpenPlanItem('income')}>
+      <button type="button" class="plan-add-btn" aria-label="Tambah pemasukan" title="Tambah pemasukan" onclick={() => onOpenPlanItem('income')} disabled={viewer}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
       </button>
     </div>
@@ -287,7 +294,7 @@
     <div class="section-head plan-head">
       <h2>Pengeluaran Tetap</h2>
       <span class="plan-total">Rp <AnimatedNumber animateOnMount={intro} value={summary.fixedPlanned} /></span>
-      <button type="button" class="plan-add-btn" aria-label="Tambah pengeluaran tetap" title="Tambah pengeluaran tetap" onclick={() => onOpenPlanItem('fixed')}>
+      <button type="button" class="plan-add-btn" aria-label="Tambah pengeluaran tetap" title="Tambah pengeluaran tetap" onclick={() => onOpenPlanItem('fixed')} disabled={viewer}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
       </button>
     </div>
@@ -298,7 +305,7 @@
     <div class="section-head plan-head">
       <h2>Pengeluaran Harian</h2>
       <span class="plan-total">Rp <AnimatedNumber animateOnMount={intro} value={summary.variablePlanned} /></span>
-      <button type="button" class="plan-add-btn" aria-label="Tambah pengeluaran harian" title="Tambah pengeluaran harian" onclick={() => onOpenPlanItem('variable')}>
+      <button type="button" class="plan-add-btn" aria-label="Tambah pengeluaran harian" title="Tambah pengeluaran harian" onclick={() => onOpenPlanItem('variable')} disabled={viewer}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
       </button>
     </div>
@@ -312,10 +319,21 @@
       </span>
       <span class="row-main">
         <span class="row-title">Keluarga</span>
-        <span class="row-sub">{data.household?.name ?? 'Keluarga'} · {data.household?.role === 'owner' ? 'Pemilik' : 'Anggota'}</span>
+        <span class="row-sub">{data.household?.name ?? 'Keluarga'} · {roleLabel}</span>
       </span>
       <svg class="settings-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
     </button>
+
+    <a class="settings-row" href="/laporan" aria-label="Laporan bulanan">
+      <span class="settings-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
+      </span>
+      <span class="row-main">
+        <span class="row-title">Laporan bulanan</span>
+        <span class="row-sub">Bandingkan rencana dan aktual per bulan</span>
+      </span>
+      <svg class="settings-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+    </a>
 
     <button type="button" class="settings-row" onclick={onReload} disabled={reloading} aria-busy={reloading}>
       <span class="settings-icon" aria-hidden="true">

@@ -4,11 +4,15 @@ import type {
   Category,
   CategoryGroup,
   HouseholdRef,
+  HouseholdRole,
   HouseholdWithMembers,
   InviteInfo,
   HistoryQuery,
-  HistoryTransaction,
+  HistoryResponse,
+  ImportPreview,
+  ImportResult,
   RecentTransaction,
+  ReportsResponse,
   Transaction,
   TrendMonth,
   TxPatch
@@ -46,6 +50,13 @@ async function errorFromResponse(res: Response): Promise<Error> {
   }
   if (code === 'cannot_leave_only_member') return new Error('Pemilik tunggal tidak bisa keluar.');
   if (code === 'owner_only') return new Error('Hanya pemilik yang bisa melakukan ini.');
+  if (code === 'read_only') return new Error('Peran Anda hanya bisa melihat data.');
+  if (code === 'forbidden') return new Error('Anda tidak diizinkan melakukan ini.');
+  if (code === 'invalid_role') return new Error('Peran tidak valid.');
+  if (code === 'invalid_amount') return new Error('Nominal tidak valid.');
+  if (code === 'invalid_csv') return new Error('CSV tidak valid. Periksa header kolom.');
+  if (code === 'empty_csv') return new Error('CSV kosong.');
+  if (code === 'cannot_change_owner') return new Error('Peran pemilik tidak bisa diubah.');
   if (code === 'invite_used') return new Error('Undangan ini sudah pernah dipakai.');
   if (code === 'invite_expired') return new Error('Undangan sudah kedaluwarsa.');
   if (code === 'invite_not_found') return new Error('Undangan tidak ditemukan.');
@@ -111,10 +122,19 @@ export const api = {
       if (value !== undefined && value !== null && value !== '') sp.set(key, String(value));
     }
     const qs = sp.toString();
-    return req<{ transactions: HistoryTransaction[]; total: number }>(
-      `/api/transactions${qs ? `?${qs}` : ''}`
-    );
+    return req<HistoryResponse>(`/api/transactions${qs ? `?${qs}` : ''}`);
   },
+  reports: (params: { months?: number; end?: string }) => {
+    const sp = new URLSearchParams();
+    if (params.months !== undefined) sp.set('months', String(params.months));
+    if (params.end) sp.set('end', params.end);
+    const qs = sp.toString();
+    return req<ReportsResponse>(`/api/reports${qs ? `?${qs}` : ''}`);
+  },
+  importPreview: (body: { csv: string; accountId?: string }) =>
+    req<ImportPreview>('/api/import/preview', { method: 'POST', body: JSON.stringify(body) }),
+  importCommit: (body: { csv: string; accountId?: string }) =>
+    req<ImportResult>('/api/import', { method: 'POST', body: JSON.stringify(body) }),
   downloadExport: async (
     format: 'csv',
     range?: { from?: string; to?: string }
@@ -185,16 +205,21 @@ export const api = {
     }),
   removeHouseholdMember: (householdId: string, userId: string) =>
     req<void>(`/api/households/${householdId}/members/${userId}`, { method: 'DELETE' }),
+  setMemberRole: (householdId: string, userId: string, role: HouseholdRole) =>
+    req<{ ok: boolean; role: HouseholdRole }>(`/api/households/${householdId}/members/${userId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role })
+    }),
   deleteHousehold: (householdId: string) =>
     req<void>(`/api/households/${householdId}`, { method: 'DELETE' }),
   leaveHousehold: (householdId: string) =>
     req<{ ok: boolean; activeHouseholdId: string | null }>(`/api/households/${householdId}/leave`, {
       method: 'POST'
     }),
-  createInvite: (householdId: string) =>
+  createInvite: (householdId: string, role: 'editor' | 'viewer' = 'editor') =>
     req<{ token: string; path: string; url: string; expiresAt: string }>(
       `/api/households/${householdId}/invites`,
-      { method: 'POST' }
+      { method: 'POST', body: JSON.stringify({ role }) }
     ),
   inviteInfo: (token: string) => req<InviteInfo>(`/api/invites/${encodeURIComponent(token)}`),
   acceptInvite: (token: string) =>

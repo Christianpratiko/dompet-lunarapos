@@ -1,6 +1,6 @@
 <script lang="ts">
   import BottomSheet from '$lib/components/BottomSheet.svelte';
-  import { createAccount } from '$lib/stores/budget.svelte';
+  import { createAccount, isViewer } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { parseAmount } from '$lib/money';
   import { amountInput } from '$lib/amountInput';
@@ -9,6 +9,7 @@
   import { motionPrefs } from '$lib/motionState.svelte';
   import type { Account, AccountColor } from '$lib/types';
   const reducedMotion = $derived(motionPrefs.reduced);
+  const viewer = $derived(isViewer());
 
   let { onClose, onCreated }: { onClose: () => void; onCreated: (a: Account) => void } = $props();
 
@@ -38,7 +39,7 @@
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
-    if (saving) return;
+    if (viewer || saving) return;
     const trimmed = name.trim();
     if (!trimmed) return;
     saving = true;
@@ -62,18 +63,18 @@
     <div class="sheet-head-row">
       <button type="button" class="head-action" onclick={onClose} disabled={saving}>Batal</button>
       <span class="sheet-title">Rekening Baru</span>
-      <button type="submit" form="account-form" class="head-action strong" disabled={saving}>{saving ? 'Membuat…' : 'Buat'}</button>
+      <button type="submit" form="account-form" class="head-action strong" disabled={viewer || saving}>{saving ? 'Membuat…' : 'Buat'}</button>
     </div>
   </div>
   <form id="account-form" class="sheet-body form-stack" onsubmit={submit} aria-busy={saving}>
     <div class="list-card form-card">
       <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : 0, easing: easeAppleOut }}>
         <label for="account-name">Nama Rekening</label>
-        <input id="account-name" type="text" required placeholder="BCA, Tunai, GoPay…" bind:value={name} />
+        <input id="account-name" type="text" required placeholder="BCA, Tunai, GoPay…" bind:value={name} disabled={viewer} />
       </div>
       <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS, easing: easeAppleOut }}>
         <label for="account-kind">Jenis</label>
-        <select id="account-kind" bind:value={kind}>
+        <select id="account-kind" bind:value={kind} disabled={viewer}>
           {#each kinds as k (k.value)}
             <option value={k.value}>{k.label}</option>
           {/each}
@@ -81,14 +82,14 @@
       </div>
       <div class="form-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 2, easing: easeAppleOut }}>
         <label for="account-allocation">Alokasi Bulan Ini (Rp)</label>
-        <input id="account-allocation" class="amount-field" type="text" inputmode="numeric" placeholder="0" use:amountInput={{ value: allocation, oninput: (v) => (allocation = v) }} />
+        <input id="account-allocation" class="amount-field" type="text" inputmode="numeric" placeholder="0" use:amountInput={{ value: allocation, oninput: (v) => (allocation = v) }} disabled={viewer} />
       </div>
       <div class="form-row color-row" in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 3, easing: easeAppleOut }}>
         <span class="color-row-label" id="account-color-label">Warna Kartu</span>
         <div class="color-picker" role="radiogroup" aria-labelledby="account-color-label">
           {#each colors as c (c.value)}
             <label class="color-option">
-              <input class="sr-only" type="radio" name="account-color" value={c.value} bind:group={color} />
+              <input class="sr-only" type="radio" name="account-color" value={c.value} bind:group={color} disabled={viewer} />
               <span class="color-swatch tint-{c.value || 'default'}" aria-hidden="true"></span>
               <span class="color-name">{c.label}</span>
             </label>
@@ -99,6 +100,6 @@
     {#if error}
       <p class="form-error" role="alert">{error}</p>
     {/if}
-    <button type="submit" class="primary-btn wide" disabled={saving}>{saving ? 'Membuat…' : 'Buat Rekening'}</button>
+    <button type="submit" class="primary-btn wide" disabled={viewer || saving}>{saving ? 'Membuat…' : 'Buat Rekening'}</button>
   </form>
 </BottomSheet>

@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
-  import { budget, updateAccount } from '$lib/stores/budget.svelte';
+  import { budget, isViewer, updateAccount } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { summarizePlan } from '$lib/budget';
   import { formatNumber } from '$lib/money';
@@ -14,6 +14,7 @@
 
   const STEP = 100_000;
   const reducedMotion = $derived(motionPrefs.reduced);
+  const viewer = $derived(isViewer());
   const intro = takeMountIntro('split-allocation');
 
   let { onClose }: { onClose: () => void } = $props();
@@ -77,6 +78,7 @@
   }
 
   function onHandlePointerDown(e: PointerEvent, index: number) {
+    if (viewer) return;
     if (!trackEl || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.preventDefault();
     const rect = trackEl.getBoundingClientRect();
@@ -114,6 +116,7 @@
   }
 
   function onHandleKeydown(e: KeyboardEvent, index: number) {
+    if (viewer) return;
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
       moveBoundary(index, -STEP);
@@ -125,7 +128,7 @@
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
-    if (saving) return;
+    if (viewer || saving) return;
     saving = true;
     error = '';
     try {
@@ -150,7 +153,7 @@
     <div class="sheet-head-row">
       <button type="button" class="head-action" onclick={onClose} disabled={saving}>Batal</button>
       <span class="sheet-title">Bagi Rekening</span>
-      <button type="submit" form="split-alloc-form" class="head-action strong" disabled={saving}>
+      <button type="submit" form="split-alloc-form" class="head-action strong" disabled={viewer || saving}>
         {saving ? 'Menyimpan…' : 'Simpan'}
       </button>
     </div>
@@ -202,6 +205,7 @@
                 style="left: {(boundaries[i] / total) * 100}%"
                 onpointerdown={(e) => onHandlePointerDown(e, i)}
                 onkeydown={(e) => onHandleKeydown(e, i)}
+                disabled={viewer}
               ><span aria-hidden="true"></span></button>
             {/if}
           {/each}
@@ -226,6 +230,7 @@
               type="text"
               inputmode="numeric"
               use:amountInput={{ value: String(value), oninput: (v) => setAlloc(a.id, Number(v || 0)) }}
+              disabled={viewer}
             />
           </div>
         {/each}

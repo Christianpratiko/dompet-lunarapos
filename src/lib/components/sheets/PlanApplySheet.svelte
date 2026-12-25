@@ -5,7 +5,7 @@
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import { DUR, STAGGER_MS, easeAppleOut, takeMountIntro } from '$lib/motion';
   import { motionPrefs } from '$lib/motionState.svelte';
-  import { applyPlanSuggestion } from '$lib/stores/budget.svelte';
+  import { applyPlanSuggestion, isViewer } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { formatNumber } from '$lib/money';
   import type { PlanSuggestion } from '$lib/types';
@@ -16,6 +16,7 @@
   let applyError = $state('');
   const reducedMotion = $derived(motionPrefs.reduced);
   const intro = takeMountIntro('plan-apply');
+  const viewer = $derived(isViewer());
 
   const previewGroups = $derived([
     { key: 'income', title: 'Pemasukan', tone: 'green', items: suggestion.income },
@@ -35,7 +36,7 @@
   }
 
   async function applyPlan() {
-    if (applying) return;
+    if (viewer || applying) return;
     applying = true;
     applyError = '';
     try {
@@ -100,7 +101,7 @@
     {#if applyError}
       <p class="form-error" role="alert">{applyError}</p>
     {/if}
-    <button type="button" class="primary-btn wide tall" onclick={applyPlan} disabled={applying}>
+    <button type="button" class="primary-btn wide tall" onclick={applyPlan} disabled={viewer || applying}>
       {#if applying}
         <span class="spinner" aria-hidden="true"></span>
         Menerapkan…

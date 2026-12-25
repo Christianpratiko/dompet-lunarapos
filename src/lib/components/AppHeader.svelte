@@ -11,6 +11,7 @@
     aiOpen = false,
     monthOpen = false,
     onAi,
+    readonly = false,
     onToday,
     onPrev,
     onNext,
@@ -23,6 +24,7 @@
     aiOpen?: boolean;
     monthOpen?: boolean;
     onAi?: () => void;
+    readonly?: boolean;
     onToday: () => void;
     onPrev: () => void;
     onNext: () => void;
@@ -40,6 +42,9 @@
 
 <header class="topbar">
   <div class="topbar-actions">
+    {#if readonly}
+      <span class="readonly-pill" role="status">Hanya lihat</span>
+    {/if}
     {#if onAi}
       <button
         type="button"
@@ -82,3 +87,19 @@
     </div>
   </div>
 </header>
+
+<style>
+  .readonly-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    white-space: nowrap;
+    flex: none;
+  }
+</style>

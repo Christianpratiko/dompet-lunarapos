@@ -5,7 +5,7 @@
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
   import { DUR, STAGGER_MS, easeAppleOut, takeMountIntro } from '$lib/motion';
   import { motionPrefs } from '$lib/motionState.svelte';
-  import { setFixedActual } from '$lib/stores/budget.svelte';
+  import { isViewer, setFixedActual } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { categoryActual, budgetStatus, categoryProgress, trendInsight } from '$lib/budget';
   import type { PlanSummary } from '$lib/budget';
@@ -65,6 +65,7 @@
   const trend = $derived(trendInsight(data));
 
   const cycleDay = $derived(data.household?.cycleStartDay ?? 1);
+  const viewer = $derived(isViewer());
   const allocationBadge = $derived.by(() => {
     if (data.month <= currentPeriod(new Date(), cycleDay)) return null;
     const s = summary;
@@ -74,7 +75,7 @@
   });
 
   async function toggleFixed(cat: Category) {
-    if (cat.planned === 0 || busyFixedId) return;
+    if (viewer || cat.planned === 0 || busyFixedId) return;
     const actual = categoryActual(data, cat.id);
     const paid = actual >= cat.planned;
     busyFixedId = cat.id;
@@ -173,7 +174,7 @@
             out:fade={rowOutMotion}
             animate:flip={rowFlip}
           >
-            <button type="button" class="check" class:checked={isPaid} onclick={() => toggleFixed(item)} aria-label={`Tandai ${item.name} lunas`} aria-busy={busyFixedId === item.id} disabled={busyFixedId !== null}>
+            <button type="button" class="check" class:checked={isPaid} onclick={() => toggleFixed(item)} aria-label={`Tandai ${item.name} lunas`} aria-busy={busyFixedId === item.id} disabled={viewer || busyFixedId !== null}>
               {#if busyFixedId === item.id}
                 <span class="spinner" aria-hidden="true"></span>
               {:else}

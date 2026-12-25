@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import BottomSheet from '$lib/components/BottomSheet.svelte';
   import AnimatedNumber from '$lib/components/AnimatedNumber.svelte';
-  import { deleteAccount, updateAccount } from '$lib/stores/budget.svelte';
+  import { deleteAccount, isViewer, updateAccount } from '$lib/stores/budget.svelte';
   import { askConfirm } from '$lib/stores/confirm.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { formatNumber, parseAmount } from '$lib/money';
@@ -32,6 +32,7 @@
   ] as const;
 
   const rowIn = $derived({ duration: motionPrefs.reduced ? 0 : DUR.med, easing: easeAppleOut });
+  const viewer = $derived(isViewer());
 
   let name = $state(untrack(() => account.name));
   let kind = $state<Account['kind']>(untrack(() => account.kind));
@@ -42,7 +43,7 @@
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
-    if (saving) return;
+    if (viewer || saving) return;
     const trimmed = name.trim();
     if (!trimmed) return;
     saving = true;
@@ -59,6 +60,7 @@
   }
 
   function removeAccount() {
+    if (viewer) return;
     askConfirm(
       'Hapus Rekening?',
       `Rekening "${account.name}" akan disembunyikan. Riwayat transaksinya tetap tersimpan.`,
@@ -83,18 +85,18 @@
     <div class="sheet-head-row">
       <button type="button" class="head-action" onclick={onClose} disabled={saving}>Batal</button>
       <span class="sheet-title">Kelola Rekening</span>
-      <button type="submit" form="account-edit-form" class="head-action strong" disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan'}</button>
+      <button type="submit" form="account-edit-form" class="head-action strong" disabled={viewer || saving}>{saving ? 'Menyimpan…' : 'Simpan'}</button>
     </div>
   </div>
   <form id="account-edit-form" class="sheet-body form-stack" onsubmit={submit} aria-busy={saving}>
     <div class="list-card form-card">
       <div class="form-row" in:fly={{ y: 4, opacity: 0, ...rowIn, delay: 0 }}>
         <label for="account-edit-name">Nama Rekening</label>
-        <input id="account-edit-name" type="text" required bind:value={name} />
+        <input id="account-edit-name" type="text" required bind:value={name} disabled={viewer} />
       </div>
       <div class="form-row" in:fly={{ y: 4, opacity: 0, ...rowIn, delay: motionPrefs.reduced ? 0 : STAGGER_MS }}>
         <label for="account-edit-kind">Jenis</label>
-        <select id="account-edit-kind" bind:value={kind}>
+        <select id="account-edit-kind" bind:value={kind} disabled={viewer}>
           {#each kinds as k (k.value)}
             <option value={k.value}>{k.label}</option>
           {/each}
@@ -109,6 +111,7 @@
           inputmode="numeric"
           placeholder="0"
           use:amountInput={{ value: allocation, oninput: (v) => (allocation = v) }}
+          disabled={viewer}
         />
       </div>
       <div class="form-row static" in:fly={{ y: 4, opacity: 0, ...rowIn, delay: motionPrefs.reduced ? 0 : 3 * STAGGER_MS }}>
@@ -120,7 +123,7 @@
         <div class="color-picker" role="radiogroup" aria-labelledby="account-edit-color-label">
           {#each colors as c (c.value)}
             <label class="color-option">
-              <input class="sr-only" type="radio" name="account-edit-color" value={c.value} bind:group={color} />
+              <input class="sr-only" type="radio" name="account-edit-color" value={c.value} bind:group={color} disabled={viewer} />
               <span class="color-swatch tint-{c.value || 'default'}" aria-hidden="true"></span>
               <span class="color-name">{c.label}</span>
             </label>
@@ -132,6 +135,8 @@
     {#if error}
       <p class="form-error" role="alert">{error}</p>
     {/if}
-    <button type="button" class="danger-btn" onclick={removeAccount} disabled={saving}>Hapus Rekening</button>
+    {#if !viewer}
+      <button type="button" class="danger-btn" onclick={removeAccount} disabled={saving}>Hapus Rekening</button>
+    {/if}
   </form>
 </BottomSheet>

@@ -38,7 +38,7 @@ alter table households add column if not exists cycle_start_day int not null def
 create table if not exists household_members (
   household_id uuid not null references households(id) on delete cascade,
   user_id uuid not null references users(id) on delete cascade,
-  role text not null default 'member' check (role in ('owner', 'member')),
+  role text not null default 'editor' check (role in ('owner', 'editor', 'viewer')),
   joined_at timestamptz not null default now(),
   primary key (household_id, user_id)
 );
@@ -51,11 +51,23 @@ create table if not exists household_invites (
   created_at timestamptz not null default now(),
   expires_at timestamptz not null default (now() + interval '7 days'),
   accepted_at timestamptz,
-  accepted_by uuid references users(id) on delete set null
+  accepted_by uuid references users(id) on delete set null,
+  role text not null default 'editor' check (role in ('editor', 'viewer'))
 );
 create index if not exists household_invites_household_idx on household_invites(household_id);
 
 alter table users add column if not exists active_household_id uuid references households(id) on delete set null;
+
+-- Roles were refined from owner/member to owner/editor/viewer: old members can edit data.
+alter table household_members drop constraint if exists household_members_role_check;
+update household_members set role = 'editor' where role = 'member';
+alter table household_members alter column role set default 'editor';
+alter table household_members add constraint household_members_role_check
+  check (role in ('owner', 'editor', 'viewer'));
+alter table household_invites add column if not exists role text not null default 'editor';
+alter table household_invites drop constraint if exists household_invites_role_check;
+alter table household_invites add constraint household_invites_role_check
+  check (role in ('editor', 'viewer'));
 
 create table if not exists accounts (
   id uuid primary key default gen_random_uuid(),
@@ -181,7 +193,7 @@ begin
       insert into households (name) values ('Keluarga') returning id into legacy_id;
     end if;
     insert into household_members (household_id, user_id, role)
-    select legacy_id, u.id, case when u.id = first_user then 'owner' else 'member' end
+    select legacy_id, u.id, case when u.id = first_user then 'owner' else 'editor' end
     from users u
     on conflict do nothing;
   end if;

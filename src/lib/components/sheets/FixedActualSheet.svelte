@@ -5,7 +5,7 @@
   import BottomSheet from '$lib/components/BottomSheet.svelte';
   import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
   import { motionPrefs } from '$lib/motionState.svelte';
-  import { budget, removeTransaction, restoreTransaction, setFixedActual } from '$lib/stores/budget.svelte';
+  import { budget, isViewer, removeTransaction, restoreTransaction, setFixedActual } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { categoryActual, categoryProgress } from '$lib/budget';
   import { formatNumber, parseAmount, shortDate } from '$lib/money';
@@ -23,13 +23,14 @@
   let saving = $state(false);
   let error = $state('');
   const reducedMotion = $derived(motionPrefs.reduced);
+  const viewer = $derived(isViewer());
 
   const progress = $derived(categoryProgress(budget.state, category));
   const payments = $derived(progress.transactions);
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
-    if (saving) return;
+    if (viewer || saving) return;
     saving = true;
     error = '';
     try {
@@ -76,7 +77,7 @@
     <div class="sheet-head-row">
       <button type="button" class="head-action" onclick={onClose} disabled={saving}>Batal</button>
       <span class="sheet-title">{category.name}</span>
-      <button type="submit" form="fixed-form" class="head-action strong" disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan'}</button>
+      <button type="submit" form="fixed-form" class="head-action strong" disabled={viewer || saving}>{saving ? 'Menyimpan…' : 'Simpan'}</button>
     </div>
   </div>
   <form id="fixed-form" class="sheet-body form-stack" onsubmit={submit} aria-busy={saving}>
@@ -93,14 +94,14 @@
         in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS, easing: easeAppleOut }}
       >
         <label for="fixed-input">Total Terbayar (Rp)</label>
-        <input id="fixed-input" class="amount-field bold" type="text" inputmode="numeric" required placeholder="0" use:amountInput={{ value: fixedInput, oninput: (v) => (fixedInput = v) }} />
+        <input id="fixed-input" class="amount-field bold" type="text" inputmode="numeric" required placeholder="0" use:amountInput={{ value: fixedInput, oninput: (v) => (fixedInput = v) }} disabled={viewer} />
       </div>
       <div
         class="form-row"
         in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 2, easing: easeAppleOut }}
       >
         <label for="fixed-account">Dari Rekening</label>
-        <select id="fixed-account" bind:value={accountId}>
+        <select id="fixed-account" bind:value={accountId} disabled={viewer}>
           {#each budget.state.accounts as a (a.id)}
             <option value={a.id}>{a.name}</option>
           {/each}
@@ -109,8 +110,8 @@
     </div>
     <p class="muted-small fixed-helper">Nilai total terbayar. Pembayaran individual tetap tersimpan.</p>
     <div class="quick-grid">
-      <button type="button" class="ghost-pill" onclick={() => (fixedInput = '0')}>Atur ke Rp 0</button>
-      <button type="button" class="green-pill" onclick={() => (fixedInput = String(category.planned))}>Lunasi 100%</button>
+      <button type="button" class="ghost-pill" onclick={() => (fixedInput = '0')} disabled={viewer}>Atur ke Rp 0</button>
+      <button type="button" class="green-pill" onclick={() => (fixedInput = String(category.planned))} disabled={viewer}>Lunasi 100%</button>
     </div>
 
     <div class="section">
@@ -132,14 +133,18 @@
             </div>
             <div class="row-right inline">
               <span class="row-amount">−Rp <AnimatedNumber value={tx.amount} /></span>
-              <button type="button" class="x-btn" aria-label="Hapus pembayaran" onclick={() => deletePayment(tx)}>✕</button>
+              {#if !viewer}
+                <button type="button" class="x-btn" aria-label="Hapus pembayaran" onclick={() => deletePayment(tx)}>✕</button>
+              {/if}
             </div>
           </div>
         {:else}
           <div class="empty-row">Belum ada pembayaran individual.</div>
         {/each}
       </div>
-      <button type="button" class="ghost-pill wide" onclick={addPayment}>+ Catat Pembayaran</button>
+      {#if !viewer}
+        <button type="button" class="ghost-pill wide" onclick={addPayment}>+ Catat Pembayaran</button>
+      {/if}
     </div>
 
     {#if error}

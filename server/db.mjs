@@ -87,6 +87,13 @@ export const normalizeMonth = (v) => (validMonth(v) ? String(v) : todayJakarta()
 
 export const monthStart = (m) => `${m}-01`;
 
+/** Shifts a YYYY-MM budget period key by whole months. */
+export const shiftMonthKey = (month, delta) => {
+  const [y, m] = String(month).split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+};
+
 const clampCycleDay = (day) => {
   const n = Number(day);
   return Number.isInteger(n) ? Math.min(31, Math.max(1, n)) : 1;

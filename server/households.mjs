@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { requestOrigin, requireUser as makeRequireUser, userFromRequest } from './auth.mjs';
 import { ensureBudgetMonth, isUuid, monthStart, todayJakarta } from './db.mjs';
+import { publish } from './events.mjs';
 
 const DEFAULT_ACCOUNT = 'Tunai';
 
@@ -196,6 +197,18 @@ export function requireHousehold(pool) {
   };
 }
 
+/** Rejects viewers on data-mutating routes; owners and editors may write. */
+export function requireEditor(req, res, next) {
+  if (req.household?.role === 'viewer') return res.status(403).json({ error: 'read_only' });
+  next();
+}
+
+/** Rejects anyone who is not the household owner. */
+export function requireOwner(req, res, next) {
+  if (req.household?.role !== 'owner') return res.status(403).json({ error: 'owner_only' });
+  next();
+}
+
 export function householdsRouter(pool) {
   const r = Router();
   const requireUser = makeRequireUser(pool);
@@ -265,6 +278,7 @@ export function householdsRouter(pool) {
       if (req.body?.sampleData === true) await seedSampleData(client, h.id);
       await client.query('update users set active_household_id = $1 where id = $2', [h.id, req.user.id]);
       await client.query('commit');
+      publish(h.id, 'household');
       res.status(201).json({ id: h.id, name: h.name, role: 'owner', cycleStartDay: Number(h.cycle_start_day) || 1, memberCount: 1 });
     } catch (e) {
       await client.query('rollback');
@@ -282,6 +296,12 @@ export function householdsRouter(pool) {
       const hasName = body.name !== undefined;
       const hasCycle = body.cycleStartDay !== undefined;
       if (!hasName && !hasCycle) return res.status(400).json({ error: 'nothing_to_update' });
+      const { rows: [requester] } = await pool.query(
+        'select role from household_members where household_id = $1 and user_id = $2',
+        [req.params.id, req.user.id]
+      );
+      if (!requester) return res.status(404).json({ error: 'not found' });
+      if (requester.role !== 'owner') return res.status(403).json({ error: 'owner_only' });
 
       const sets = [];
       const params = [];
@@ -310,6 +330,7 @@ export function householdsRouter(pool) {
         params
       );
       if (!rows[0]) return res.status(404).json({ error: 'not found' });
+      publish(req.params.id, 'household');
       res.json({ ok: true, name: rows[0].name, cycleStartDay: Number(rows[0].cycle_start_day) || 1 });
     } catch (e) {
       next(e);
@@ -363,7 +384,58 @@ export function householdsRouter(pool) {
         householdId
       ]);
       await client.query('commit');
+      publish(householdId, 'member');
       res.json({ ok: true });
+    } catch (e) {
+      await client.query('rollback');
+      next(e);
+    } finally {
+      client.release();
+    }
+  });
+
+  /** Owner changes a member's role between editor and viewer. */
+  r.patch('/households/:id/members/:userId', requireUser, async (req, res, next) => {
+    if (!isUuid(req.params.id) || !isUuid(req.params.userId)) {
+      return res.status(404).json({ error: 'not_found' });
+    }
+    const role = req.body?.role;
+    if (role !== 'editor' && role !== 'viewer') return res.status(400).json({ error: 'invalid_role' });
+    const householdId = req.params.id;
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      const { rows: [requester] } = await client.query(
+        'select role from household_members where household_id = $1 and user_id = $2',
+        [householdId, req.user.id]
+      );
+      if (!requester) {
+        await client.query('rollback');
+        return res.status(404).json({ error: 'not_found' });
+      }
+      if (requester.role !== 'owner') {
+        await client.query('rollback');
+        return res.status(403).json({ error: 'owner_only' });
+      }
+      const { rows: [target] } = await client.query(
+        'select role from household_members where household_id = $1 and user_id = $2 for update',
+        [householdId, req.params.userId]
+      );
+      if (!target) {
+        await client.query('rollback');
+        return res.status(404).json({ error: 'member_not_found' });
+      }
+      if (target.role === 'owner') {
+        await client.query('rollback');
+        return res.status(400).json({ error: 'cannot_change_owner' });
+      }
+      await client.query(
+        'update household_members set role = $3 where household_id = $1 and user_id = $2',
+        [householdId, req.params.userId, role]
+      );
+      await client.query('commit');
+      publish(householdId, 'member');
+      res.json({ ok: true, role });
     } catch (e) {
       await client.query('rollback');
       next(e);
@@ -424,6 +496,7 @@ export function householdsRouter(pool) {
 
       await client.query('update users set active_household_id = null where id = $1', [userId]);
       await client.query('commit');
+      publish(householdId, 'member');
       res.json({ ok: true, activeHouseholdId: null });
     } catch (e) {
       await client.query('rollback');
@@ -459,6 +532,7 @@ export function householdsRouter(pool) {
       }
       await client.query('delete from households where id = $1', [req.params.id]);
       await client.query('commit');
+      publish(req.params.id, 'household');
       res.status(204).end();
     } catch (e) {
       await client.query('rollback');
@@ -473,23 +547,30 @@ export function householdsRouter(pool) {
     try {
       if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
       const { rows: memberRows } = await pool.query(
-        'select 1 from household_members where household_id = $1 and user_id = $2',
+        'select role from household_members where household_id = $1 and user_id = $2',
         [req.params.id, req.user.id]
       );
       if (!memberRows[0]) return res.status(404).json({ error: 'not found' });
+      if (memberRows[0].role !== 'owner') return res.status(403).json({ error: 'owner_only' });
+
+      const inviteRole = req.body?.role === undefined ? 'editor' : req.body.role;
+      if (inviteRole !== 'editor' && inviteRole !== 'viewer') {
+        return res.status(400).json({ error: 'invalid_role' });
+      }
 
       const token = randomBytes(24).toString('base64url');
       const { rows: [invite] } = await pool.query(
-        `insert into household_invites (token, household_id, created_by, expires_at)
-         values ($1, $2, $3, now() + interval '7 days')
-         returning token, expires_at`,
-        [token, req.params.id, req.user.id]
+        `insert into household_invites (token, household_id, created_by, expires_at, role)
+         values ($1, $2, $3, now() + interval '7 days', $4)
+         returning token, expires_at, role`,
+        [token, req.params.id, req.user.id, inviteRole]
       );
       res.status(201).json({
         token: invite.token,
         path: `/invite/${invite.token}`,
         url: `${requestOrigin(req)}/invite/${invite.token}`,
-        expiresAt: invite.expires_at
+        expiresAt: invite.expires_at,
+        role: invite.role
       });
     } catch (e) {
       next(e);
@@ -524,7 +605,7 @@ export function householdsRouter(pool) {
     try {
       await client.query('begin');
       const { rows: [invite] } = await client.query(
-        `select i.token, i.household_id, i.expires_at, i.accepted_at, h.name, h.cycle_start_day
+        `select i.token, i.household_id, i.expires_at, i.accepted_at, i.role, h.name, h.cycle_start_day
          from household_invites i join households h on h.id = i.household_id
          where i.token = $1
          for update of i`,
@@ -553,10 +634,11 @@ export function householdsRouter(pool) {
       }
 
       if (!existing) {
+        const memberRole = invite.role === 'viewer' ? 'viewer' : 'editor';
         await client.query(
           `insert into household_members (household_id, user_id, role)
-           values ($1, $2, 'member')`,
-          [invite.household_id, req.user.id]
+           values ($1, $2, $3)`,
+          [invite.household_id, req.user.id, memberRole]
         );
       }
       await client.query(
@@ -568,6 +650,7 @@ export function householdsRouter(pool) {
         req.user.id
       ]);
       await client.query('commit');
+      publish(invite.household_id, 'member');
       res.json({
         ok: true,
         household: {

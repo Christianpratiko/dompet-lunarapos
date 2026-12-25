@@ -4,14 +4,13 @@
   import BottomSheet from '$lib/components/BottomSheet.svelte';
   import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
   import { motionPrefs } from '$lib/motionState.svelte';
-  import { budget, removeTransaction, restoreTransaction, updateTransaction } from '$lib/stores/budget.svelte';
+  import { budget, isViewer, removeTransaction, restoreTransaction, updateTransaction } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { auth } from '$lib/stores/auth.svelte';
-  import { api } from '$lib/api';
   import { byGroup } from '$lib/budget';
   import { formatNumber, parseAmount, periodBounds, periodOf, shortDate, txActors } from '$lib/money';
   import { amountInput } from '$lib/amountInput';
-  import type { HouseholdMember, Transaction } from '$lib/types';
+  import type { Transaction } from '$lib/types';
 
   let { transaction, onClose }: { transaction: Transaction; onClose: () => void } = $props();
 
@@ -26,21 +25,7 @@
       !expenseCategories.some((c) => c.id === transaction.categoryId)
   );
 
-  let members = $state<HouseholdMember[] | null>(null);
-  $effect(() => {
-    let cancelled = false;
-    void api
-      .households()
-      .then((res) => {
-        if (cancelled) return;
-        const active = res.households.find((h) => h.id === res.activeId) ?? res.households[0];
-        members = active?.members ?? [];
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  });
+  const members = $derived(budget.state.household?.members ?? null);
 
   const actors = $derived(txActors(transaction, members, auth.user?.id ?? null));
   const createdName = $derived(actors.created ? (actors.created.you ? 'Anda' : actors.created.name) : '');
@@ -74,6 +59,7 @@
   let saving = $state(false);
   let deleting = $state(false);
   const reducedMotion = $derived(motionPrefs.reduced);
+  const viewer = $derived(isViewer());
   let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
   function finish() {
@@ -87,7 +73,7 @@
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
-    if (saving || deleting) return;
+    if (viewer || saving || deleting) return;
     const value = parseAmount(amount);
     if (value <= 0) {
       error = 'Nominal harus lebih dari Rp 0.';
@@ -124,7 +110,7 @@
   }
 
   async function hapus() {
-    if (saving || deleting) return;
+    if (viewer || saving || deleting) return;
     deleting = true;
     error = '';
     try {
@@ -162,9 +148,9 @@
   <div class="sheet-head">
     <span class="handle" aria-hidden="true"></span>
     <div class="sheet-head-row">
-      <button type="button" class="head-action" onclick={onClose} disabled={saving || deleting}>Batal</button>
+      <button type="button" class="head-action" onclick={onClose} disabled={viewer || saving || deleting}>Batal</button>
       <span class="sheet-title">Ubah Transaksi</span>
-      <button type="submit" form="edit-tx-form" class="head-action strong" disabled={saving || deleting}>
+      <button type="submit" form="edit-tx-form" class="head-action strong" disabled={viewer || saving || deleting}>
         {saving ? 'Menyimpan…' : 'Simpan'}
       </button>
     </div>
@@ -186,7 +172,7 @@
             required
             placeholder="0"
             use:amountInput={{ value: amount, oninput: (v) => (amount = v) }}
-            disabled={saving || deleting}
+            disabled={viewer || saving || deleting}
           />
         </div>
       </div>
@@ -196,7 +182,7 @@
         in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS, easing: easeAppleOut }}
       >
         <label for="edit-tx-account">Rekening</label>
-        <select id="edit-tx-account" bind:value={accountId} disabled={saving || deleting}>
+        <select id="edit-tx-account" bind:value={accountId} disabled={viewer || saving || deleting}>
           {#if accountMissing}
             <option value={transaction.accountId}>Rekening tidak aktif</option>
           {/if}
@@ -211,7 +197,7 @@
         in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 2, easing: easeAppleOut }}
       >
         <label for="edit-tx-category">Pos Anggaran</label>
-        <select id="edit-tx-category" bind:value={categoryId} disabled={saving || deleting}>
+        <select id="edit-tx-category" bind:value={categoryId} disabled={viewer || saving || deleting}>
           {#if categoryMissing}
             <option value={transaction.categoryId ?? ''}>Kategori tidak aktif</option>
           {/if}
@@ -238,7 +224,7 @@
         in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 3, easing: easeAppleOut }}
       >
         <label for="edit-tx-date">Tanggal</label>
-        <input id="edit-tx-date" type="date" bind:value={occurredOn} min={bounds.start} max={periodEnd} disabled={saving || deleting} />
+        <input id="edit-tx-date" type="date" bind:value={occurredOn} min={bounds.start} max={periodEnd} disabled={viewer || saving || deleting} />
       </div>
 
       <div
@@ -246,10 +232,13 @@
         in:fly={{ y: 4, opacity: 0, duration: reducedMotion ? 0 : DUR.med, delay: reducedMotion ? 0 : STAGGER_MS * 4, easing: easeAppleOut }}
       >
         <label for="edit-tx-note">Catatan</label>
-        <input id="edit-tx-note" type="text" placeholder="Keterangan (opsional)" bind:value={note} disabled={saving || deleting} />
+        <input id="edit-tx-note" type="text" placeholder="Keterangan (opsional)" bind:value={note} disabled={viewer || saving || deleting} />
       </div>
     </div>
 
+    {#if viewer}
+      <p class="muted-small" role="status">Hanya lihat — Anda tidak dapat mengubah transaksi.</p>
+    {/if}
     {#if error}
       <p class="form-error" role="alert">{error}</p>
     {/if}
@@ -261,12 +250,14 @@
       </p>
     {/if}
 
-    <button type="button" class="danger-btn" onclick={hapus} disabled={saving || deleting}>
-      {deleting ? 'Menghapus…' : 'Hapus Transaksi'}
-    </button>
+    {#if !viewer}
+      <button type="button" class="danger-btn" onclick={hapus} disabled={saving || deleting}>
+        {deleting ? 'Menghapus…' : 'Hapus Transaksi'}
+      </button>
+    {/if}
   </form>
   <div class="sheet-foot">
-    <button type="submit" form="edit-tx-form" class="primary-btn wide tall" disabled={saving || deleting}>
+    <button type="submit" form="edit-tx-form" class="primary-btn wide tall" disabled={viewer || saving || deleting}>
       {saving ? 'Menyimpan…' : `Simpan · Rp ${formatNumber(parseAmount(amount))}`}
     </button>
   </div>

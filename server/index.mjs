@@ -6,6 +6,8 @@ import { authRouter, authCallbackRouter } from './routes/auth.mjs';
 import { stateRouter } from './routes/state.mjs';
 import { planRouter } from './routes/plan.mjs';
 import { accountsRouter } from './routes/accounts.mjs';
+import { reportsRouter } from './routes/reports.mjs';
+import { importRouter } from './routes/import.mjs';
 import { aiRouter } from './routes/ai.mjs';
 import { householdsRouter } from './households.mjs';
 import { ensureHouseholdAccounts } from './seed.mjs';
@@ -16,6 +18,7 @@ const app = express();
 app.use(compression());
 // Receipt scans carry a base64 image; mounted before the smaller global parser.
 app.use('/api/ai', express.json({ limit: '8mb' }), aiRouter(pool));
+app.use('/api/import', express.json({ limit: '1mb' }), importRouter(pool));
 app.use(express.json({ limit: '256kb' }));
 
 app.use('/api/auth', authRouter(pool));
@@ -23,6 +26,7 @@ app.use('/auth', authCallbackRouter(pool));
 app.use('/api', stateRouter(pool));
 app.use('/api', planRouter(pool));
 app.use('/api', accountsRouter(pool));
+app.use('/api', reportsRouter(pool));
 app.use('/api', householdsRouter(pool));
 
 // Hashed build assets: cache hard; a missing asset is a real 404, never the SPA shell.

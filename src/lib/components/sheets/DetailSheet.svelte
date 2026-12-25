@@ -3,15 +3,14 @@
   import BottomSheet from '$lib/components/BottomSheet.svelte';
   import { fade, fly } from 'svelte/transition';
   import { flip } from 'svelte/animate';
-  import { recentTxIds, budget, removeTransaction, restoreTransaction } from '$lib/stores/budget.svelte';
+  import { recentTxIds, budget, isViewer, removeTransaction, restoreTransaction } from '$lib/stores/budget.svelte';
   import { showToast } from '$lib/stores/toast.svelte';
   import { auth } from '$lib/stores/auth.svelte';
-  import { api } from '$lib/api';
   import { categoryProgress } from '$lib/budget';
   import { formatNumber, shortDate, txActors } from '$lib/money';
   import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
   import { motionPrefs } from '$lib/motionState.svelte';
-  import type { Category, HouseholdMember, Transaction } from '$lib/types';
+  import type { Category, Transaction } from '$lib/types';
 
   let {
     category,
@@ -31,22 +30,9 @@
   const rowMotion = $derived({ duration: motionPrefs.reduced ? 0 : DUR.med, easing: easeAppleOut });
   const rowOutMotion = $derived({ duration: motionPrefs.reduced ? 0 : DUR.fast, easing: easeAppleOut });
   const rowFlip = $derived({ duration: motionPrefs.reduced ? 0 : DUR.med, easing: easeAppleOut });
+  const viewer = $derived(isViewer());
 
-  let members = $state<HouseholdMember[] | null>(null);
-  $effect(() => {
-    let cancelled = false;
-    void api
-      .households()
-      .then((res) => {
-        if (cancelled) return;
-        const active = res.households.find((h) => h.id === res.activeId) ?? res.households[0];
-        members = active?.members ?? [];
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  });
+  const members = $derived(budget.state.household?.members ?? null);
 
   function actorLabel(actor: { name: string; you: boolean }): string {
     return actor.you ? 'Anda' : actor.name;
@@ -109,6 +95,7 @@
             class="row-main as-button"
             aria-label={`Ubah transaksi ${tx.note ?? category.name}`}
             onclick={() => onEdit(tx)}
+            disabled={viewer}
           >
             <span class="row-title">{tx.note ?? category.name}</span>
             <span class="row-sub">
@@ -124,7 +111,9 @@
           </button>
           <div class="row-right inline">
             <span class="row-amount">−Rp <AnimatedNumber value={tx.amount} /></span>
-            <button type="button" class="x-btn" aria-label="Hapus transaksi" onclick={() => deleteTx(tx)}>✕</button>
+            {#if !viewer}
+              <button type="button" class="x-btn" aria-label="Hapus transaksi" onclick={() => deleteTx(tx)}>✕</button>
+            {/if}
           </div>
         </div>
       {:else}
@@ -132,9 +121,11 @@
       {/each}
     </div>
   </div>
-  <div class="sheet-foot">
-    <button type="button" class="primary-btn wide" onclick={() => onAdd(category.id)}>
-      + Tambah ke Kategori Ini
-    </button>
-  </div>
+  {#if !viewer}
+    <div class="sheet-foot">
+      <button type="button" class="primary-btn wide" onclick={() => onAdd(category.id)}>
+        + Tambah ke Kategori Ini
+      </button>
+    </div>
+  {/if}
 </BottomSheet>

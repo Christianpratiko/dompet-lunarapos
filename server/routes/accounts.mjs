@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { monthStart, normalizeMonth, validMonth, ensureBudgetMonth, isUuid } from '../db.mjs';
-import { requireHousehold } from '../households.mjs';
+import { requireHousehold, requireEditor } from '../households.mjs';
+import { publish } from '../events.mjs';
 
 const ACCOUNT_COLORS = ['blue', 'green', 'amber', 'rose', 'violet', 'teal'];
 
@@ -16,7 +17,7 @@ export function accountsRouter(pool) {
   const r = Router();
   const requireHouseholdCtx = requireHousehold(pool);
 
-  r.post('/accounts', requireHouseholdCtx, async (req, res, next) => {
+  r.post('/accounts', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     try {
       const householdId = req.household.id;
       const name = String(req.body?.name ?? '').trim().slice(0, 120);
@@ -44,6 +45,7 @@ export function accountsRouter(pool) {
          on conflict (account_id, budget_month_id) do update set allocation = excluded.allocation, manual = excluded.manual`,
         [householdId, a.id, budgetMonthId, allocation, allocation > 0]
       );
+      publish(householdId, 'account');
       res.status(201).json({
         id: a.id,
         name: a.name,
@@ -59,7 +61,7 @@ export function accountsRouter(pool) {
 
   /** Mark an account as this user's default for new transactions (null clears it).
    *  Registered before `PATCH /accounts/:id` so "default" is not read as an id. */
-  r.patch('/accounts/default', requireHouseholdCtx, async (req, res, next) => {
+  r.patch('/accounts/default', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     try {
       const accountId = req.body?.accountId ?? null;
       if (accountId !== null) {
@@ -71,6 +73,7 @@ export function accountsRouter(pool) {
         if (!rows[0]) return res.status(404).json({ error: 'not found' });
       }
       await pool.query('update users set default_account_id = $1 where id = $2', [accountId, req.user.id]);
+      publish(req.household.id, 'account');
       res.json({ ok: true, accountId });
     } catch (e) {
       next(e);
@@ -78,7 +81,7 @@ export function accountsRouter(pool) {
   });
 
 
-  r.patch('/accounts/:id', requireHouseholdCtx, async (req, res, next) => {
+  r.patch('/accounts/:id', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     try {
       if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
       const body = req.body ?? {};
@@ -144,6 +147,7 @@ export function accountsRouter(pool) {
           );
         }
         await client.query('commit');
+        publish(req.household.id, 'account');
         res.json({ ok: true });
       } catch (e) {
         await client.query('rollback').catch(() => {});
@@ -157,7 +161,7 @@ export function accountsRouter(pool) {
   });
 
   /** Archive an account, but never the last active one: every entry needs a source. */
-  r.delete('/accounts/:id', requireHouseholdCtx, async (req, res, next) => {
+  r.delete('/accounts/:id', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     try {
       if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
       const householdId = req.household.id;
@@ -177,6 +181,7 @@ export function accountsRouter(pool) {
       ]);
       // An archived account cannot stay a default; every user pointing at it falls back.
       await pool.query('update users set default_account_id = null where default_account_id = $1', [req.params.id]);
+      publish(householdId, 'account');
       res.status(204).end();
     } catch (e) {
       next(e);

@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { createHash } from 'node:crypto';
 import { toTx, money, monthStart, periodRange, validMonth, ensureBudgetMonth, upsertBudgetLine, validDate, isUuid } from '../db.mjs';
-import { requireHousehold } from '../households.mjs';
+import { requireHousehold, requireEditor } from '../households.mjs';
+import { publish } from '../events.mjs';
 
 const MAX_NOTE_CHARS = 500;
 
@@ -19,7 +20,7 @@ export function planRouter(pool) {
   const requireHouseholdCtx = requireHousehold(pool);
 
   /** Idempotent by (household, client_id): an offline retry never double-counts. */
-  r.post('/transactions', requireHouseholdCtx, async (req, res, next) => {
+  r.post('/transactions', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     try {
       const b = req.body ?? {};
       const householdId = req.household.id;
@@ -73,13 +74,14 @@ export function planRouter(pool) {
         if (existing[0]) return res.status(409).json({ error: 'transaction_deleted' });
         return res.status(500).json({ error: 'transaction_conflict' });
       }
+      publish(householdId, 'transaction');
       res.status(201).json(toTx(rows[0]));
     } catch (e) {
       next(e);
     }
   });
 
-  /** Lists the household's live transactions with account/category names and paging. */
+  /** Lists the household's live transactions with account/category names, totals and paging. */
   r.get('/transactions', requireHouseholdCtx, async (req, res, next) => {
     try {
       const householdId = req.household.id;
@@ -109,6 +111,33 @@ export function planRouter(pool) {
         params.push(String(q.categoryId));
         where.push(`t.category_id = $${params.length}`);
       }
+      const parseAmountParam = (raw) => {
+        if (raw === undefined || raw === '') return { ok: true, value: null };
+        const n = Number(String(raw).replace(/\./g, '').replace(',', '.'));
+        if (!Number.isFinite(n) || n < 0) return { ok: false };
+        return { ok: true, value: n };
+      };
+      const minAmount = parseAmountParam(q.minAmount);
+      if (!minAmount.ok) return res.status(400).json({ error: 'invalid_amount' });
+      if (minAmount.value !== null) {
+        params.push(minAmount.value);
+        where.push(`t.amount >= $${params.length}`);
+      }
+      const maxAmount = parseAmountParam(q.maxAmount);
+      if (!maxAmount.ok) return res.status(400).json({ error: 'invalid_amount' });
+      if (maxAmount.value !== null) {
+        params.push(maxAmount.value);
+        where.push(`t.amount <= $${params.length}`);
+      }
+      const sort = q.sort === undefined || q.sort === '' ? 'date_desc' : String(q.sort);
+      const orderBy = {
+        date_desc: 't.occurred_on desc, t.updated_at desc, t.id desc',
+        date_asc: 't.occurred_on asc, t.updated_at asc, t.id asc',
+        amount_desc: 't.amount desc, t.occurred_on desc, t.id desc',
+        amount_asc: 't.amount asc, t.occurred_on asc, t.id asc'
+      }[sort];
+      if (!orderBy) return res.status(400).json({ error: 'invalid_sort' });
+
       const search = typeof q.q === 'string' ? q.q.trim() : '';
       if (search) {
         const escaped = search.replace(/[\\%_]/g, '\\$&');
@@ -129,18 +158,29 @@ export function planRouter(pool) {
         left join users eu on eu.id = t.edited_by
         left join users du on du.id = t.deleted_by
         where ${where.join(' and ')}`;
-      const [{ rows }, { rows: countRows }] = await Promise.all([
+      const [{ rows }, { rows: summaryRows }, { rows: categoryRows }] = await Promise.all([
         pool.query(
           `select t.*, a.name as account_name, c.name as category_name,
                   coalesce(cu.name, cu.email) as created_by_name,
                   coalesce(eu.name, eu.email) as edited_by_name,
                   coalesce(du.name, du.email) as deleted_by_name
            ${fromSql}
-           order by t.occurred_on desc, t.updated_at desc, t.id desc
+           order by ${orderBy}
            limit $${params.length + 1} offset $${params.length + 2}`,
           [...params, limit, offset]
         ),
-        pool.query(`select count(*)::int as total ${fromSql}`, params)
+        pool.query(
+          `select count(*)::int as total, coalesce(sum(t.amount), 0) as total_amount ${fromSql}`,
+          params
+        ),
+        pool.query(
+          `select t.category_id, coalesce(c.name, 'Tanpa kategori') as name,
+                  coalesce(sum(t.amount), 0) as amount, count(*)::int as count
+           ${fromSql}
+           group by t.category_id, coalesce(c.name, 'Tanpa kategori')
+           order by amount desc, name asc`,
+          params
+        )
       ]);
       const transactions = rows.map((row) => ({
         ...toTx(row),
@@ -150,20 +190,31 @@ export function planRouter(pool) {
         editedByName: row.edited_by_name ?? undefined,
         deletedByName: row.deleted_by_name ?? undefined
       }));
-      res.json({ transactions, total: countRows[0].total });
+      res.json({
+        transactions,
+        total: summaryRows[0]?.total ?? 0,
+        totalAmount: money(summaryRows[0]?.total_amount ?? 0),
+        byCategory: categoryRows.map((row) => ({
+          categoryId: row.category_id ?? null,
+          name: row.name,
+          amount: money(row.amount),
+          count: row.count
+        }))
+      });
     } catch (e) {
       next(e);
     }
   });
 
   /** Soft delete so other devices can observe the removal. */
-  r.delete('/transactions/:id', requireHouseholdCtx, async (req, res, next) => {
+  r.delete('/transactions/:id', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     try {
       if (!isUuid(req.params.id)) return res.status(404).end();
       const { rowCount } = await pool.query(
         'update transactions set deleted_at = now(), deleted_by = $3, edited_by = $3, edited_at = now(), updated_at = now() where id = $1 and household_id = $2 and deleted_at is null',
         [req.params.id, req.household.id, req.user.id]
       );
+      if (rowCount) publish(req.household.id, 'transaction');
       res.status(rowCount ? 204 : 404).end();
     } catch (e) {
       next(e);
@@ -171,7 +222,7 @@ export function planRouter(pool) {
   });
 
   /** Edits a live transaction; omitted fields stay untouched. */
-  r.patch('/transactions/:id', requireHouseholdCtx, async (req, res, next) => {
+  r.patch('/transactions/:id', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     try {
       if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
       const householdId = req.household.id;
@@ -234,6 +285,7 @@ export function planRouter(pool) {
         params
       );
       if (!rows[0]) return res.status(404).json({ error: 'not found' });
+      publish(req.household.id, 'transaction');
       res.json(toTx(rows[0]));
     } catch (e) {
       next(e);
@@ -241,7 +293,7 @@ export function planRouter(pool) {
   });
 
   /** Restores a soft-deleted transaction in the household. */
-  r.post('/transactions/:id/restore', requireHouseholdCtx, async (req, res, next) => {
+  r.post('/transactions/:id/restore', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     try {
       if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
       const { rows } = await pool.query(
@@ -251,13 +303,14 @@ export function planRouter(pool) {
         [req.params.id, req.household.id]
       );
       if (!rows[0]) return res.status(404).json({ error: 'not found' });
+      publish(req.household.id, 'transaction');
       res.json(toTx(rows[0]));
     } catch (e) {
       next(e);
     }
   });
 
-  r.patch('/categories/:id/planned', requireHouseholdCtx, async (req, res, next) => {
+  r.patch('/categories/:id/planned', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     try {
       if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
       const householdId = req.household.id;
@@ -272,6 +325,7 @@ export function planRouter(pool) {
       if (!catRows[0]) return res.status(404).json({ error: 'not found' });
       const budgetMonthId = await ensureBudgetMonth(pool, householdId, monthStart(month));
       await upsertBudgetLine(pool, budgetMonthId, req.params.id, planned);
+      publish(householdId, 'plan');
       res.json({ ok: true, planned });
     } catch (e) {
       next(e);
@@ -279,7 +333,7 @@ export function planRouter(pool) {
   });
 
   /** Create a plan line (category). Planned is stored for the given month. */
-  r.post('/categories', requireHouseholdCtx, async (req, res, next) => {
+  r.post('/categories', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     try {
       const householdId = req.household.id;
       const name = String(req.body?.name ?? '').trim().slice(0, 120);
@@ -318,6 +372,7 @@ export function planRouter(pool) {
         const budgetMonthId = await ensureBudgetMonth(client, householdId, monthStart(month));
         await upsertBudgetLine(client, budgetMonthId, cat.id, planned);
         await client.query('commit');
+        publish(householdId, 'plan');
         res.status(201).json({ id: cat.id, name: cat.name, group: cat.group_kind, planned, sortOrder: cat.sort_order });
       } catch (e) {
         await client.query('rollback').catch(() => {});
@@ -330,7 +385,7 @@ export function planRouter(pool) {
     }
   });
 
-  r.patch('/categories/:id', requireHouseholdCtx, async (req, res, next) => {
+  r.patch('/categories/:id', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     try {
       if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
       const name = String(req.body?.name ?? '').trim().slice(0, 120);
@@ -339,6 +394,7 @@ export function planRouter(pool) {
         'update categories set name = $2 where id = $1 and household_id = $3 and archived = false',
         [req.params.id, name, req.household.id]
       );
+      if (rowCount) publish(req.household.id, 'plan');
       res.status(rowCount ? 200 : 404).json(rowCount ? { ok: true } : { error: 'not found' });
     } catch (e) {
       next(e);
@@ -349,7 +405,7 @@ export function planRouter(pool) {
    * Removes the plan line for one month, together with that category's
    * transactions in the month; the category is archived once no month uses it.
    */
-  r.delete('/categories/:id', requireHouseholdCtx, async (req, res, next) => {
+  r.delete('/categories/:id', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
     const householdId = req.household.id;
     const month = requireMonth(req, res, req.query.month);
@@ -387,6 +443,7 @@ export function planRouter(pool) {
         [req.params.id, householdId]
       );
       await client.query('commit');
+      publish(householdId, 'plan');
       res.status(204).end();
     } catch (e) {
       await client.query('rollback').catch(() => {});
@@ -401,7 +458,7 @@ export function planRouter(pool) {
    * transactions are preserved; only a deterministic settlement row holds the
    * difference so the category total equals the requested actual.
    */
-  r.patch('/categories/:id/actual', requireHouseholdCtx, async (req, res, next) => {
+  r.patch('/categories/:id/actual', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     if (!isUuid(req.params.id)) return res.status(404).json({ error: 'not found' });
     const householdId = req.household.id;
     const actual = Number(req.body?.actual);
@@ -447,6 +504,7 @@ export function planRouter(pool) {
           [householdId, catRows[0].id, start, end, req.user.id]
         );
         await client.query('commit');
+        publish(householdId, 'plan');
         return res.json({ ok: true, actual: 0 });
       }
       if (actual < otherSum) {
@@ -516,6 +574,7 @@ export function planRouter(pool) {
         );
       }
       await client.query('commit');
+      publish(householdId, 'plan');
       res.json({ ok: true, actual });
     } catch (e) {
       await client.query('rollback').catch(() => {});
@@ -526,7 +585,7 @@ export function planRouter(pool) {
   });
 
   /** Applies AI-suggested plan items for one month, creating or unarchiving categories as needed. */
-  r.post('/plan/apply', requireHouseholdCtx, async (req, res, next) => {
+  r.post('/plan/apply', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     try {
       const householdId = req.household.id;
       const month = requireMonth(req, res, req.body?.month);
@@ -588,6 +647,7 @@ export function planRouter(pool) {
       } finally {
         client.release();
       }
+      publish(householdId, 'plan');
       res.json({ ok: true, count });
     } catch (e) {
       next(e);
@@ -599,7 +659,7 @@ export function planRouter(pool) {
    * default amounts are zeroed; keepAmounts copies the source planned amounts
    * and account allocations. Existing target data is kept.
    */
-  r.post('/months/copy', requireHouseholdCtx, async (req, res, next) => {
+  r.post('/months/copy', requireHouseholdCtx, requireEditor, async (req, res, next) => {
     try {
       const householdId = req.household.id;
       const from = requireMonth(req, res, req.body?.from);
@@ -628,6 +688,7 @@ export function planRouter(pool) {
          on conflict (account_id, budget_month_id) do nothing`,
         [budgetMonthId, householdId, monthStart(from)]
       );
+      publish(householdId, 'plan');
       res.json({ ok: true, categories: (await pool.query(
         'select count(*)::int n from budget_lines where budget_month_id = $1', [budgetMonthId]
       )).rows[0].n, accounts: accountBudgetLines });

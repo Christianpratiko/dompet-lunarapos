@@ -5,14 +5,13 @@
   import { flip } from 'svelte/animate';
   import { DUR, STAGGER_MS, easeAppleOut, takeMountIntro } from '$lib/motion';
   import { motionPrefs } from '$lib/motionState.svelte';
-  import { recentTxIds, removeTransaction, restoreTransaction, setDefaultAccount } from '$lib/stores/budget.svelte';
+  import { isViewer, recentTxIds, removeTransaction, restoreTransaction, setDefaultAccount } from '$lib/stores/budget.svelte';
     import { showToast } from '$lib/stores/toast.svelte';
   import { auth } from '$lib/stores/auth.svelte';
-  import { api } from '$lib/api';
   import { accountStats, budgetStatus, accountTransactions } from '$lib/budget';
   import { formatNumber, shortDate, txActors } from '$lib/money';
   import { goto } from '$app/navigation';
-  import type { BudgetState, HouseholdMember, Transaction } from '$lib/types';
+  import type { BudgetState, Transaction } from '$lib/types';
 
   let {
     data,
@@ -39,21 +38,8 @@
   const isDefault = $derived(!!activeAccount && activeAccount.id === data.defaultAccountId);
   let savingDefault = $state(false);
 
-  let members = $state<HouseholdMember[] | null>(null);
-  $effect(() => {
-    let cancelled = false;
-    void api
-      .households()
-      .then((res) => {
-        if (cancelled) return;
-        const active = res.households.find((h) => h.id === res.activeId) ?? res.households[0];
-        members = active?.members ?? [];
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  });
+  const members = $derived(data.household?.members ?? null);
+  const viewer = $derived(isViewer());
 
   function actorName(tx: Transaction): string {
     const actor = txActors(tx, members, auth.user?.id ?? null).created;
@@ -182,7 +168,7 @@
   }
 
   async function makeDefault(accountId: string) {
-    if (savingDefault) return;
+    if (savingDefault || viewer) return;
     savingDefault = true;
     try {
       await setDefaultAccount(accountId);
@@ -209,6 +195,7 @@
   }
 
   async function removeTx(tx: Transaction) {
+    if (viewer) return;
     try {
       const removed = await removeTransaction(tx.id);
       showToast(
@@ -226,7 +213,7 @@
   {#if data.accounts.length === 0}
     <div class="empty-card">
       <p>Belum ada rekening.</p>
-      <button type="button" class="primary-btn" onclick={onOpenAccount}>+ Buat Rekening</button>
+      <button type="button" class="primary-btn" onclick={() => { if (!viewer) onOpenAccount(); }} disabled={viewer}>+ Buat Rekening</button>
     </div>
   {:else}
     <div class="acct-stage">
@@ -289,7 +276,7 @@
           {/if}
 
           <div class="acct-actions" role="group" aria-label={`Aksi rekening ${a.name}`}>
-            <button type="button" class="acct-action primary" aria-label="Tambah rekening" onclick={onOpenAccount}>
+            <button type="button" class="acct-action primary" aria-label="Tambah rekening" onclick={onOpenAccount} disabled={viewer}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
               <span>Rekening</span>
             </button>
@@ -297,7 +284,7 @@
               type="button"
               class="acct-action"
               class:is-default={isDefault}
-              disabled={isDefault || savingDefault}
+              disabled={isDefault || savingDefault || viewer}
               aria-busy={savingDefault}
               aria-label={isDefault ? `${a.name} adalah rekening default` : `Jadikan ${a.name} rekening default`}
               onclick={() => makeDefault(a.id)}
@@ -309,7 +296,7 @@
               {/if}
               <span>Default</span>
             </button>
-            <button type="button" class="acct-action" onclick={() => onEditAccount(a.id)}>
+            <button type="button" class="acct-action" onclick={() => onEditAccount(a.id)} disabled={viewer}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.12 2.12 0 0 0-3-3L5 17v3zM13.5 6.5l3 3" /></svg>
               <span>Kelola</span>
             </button>
@@ -355,7 +342,9 @@
               </button>
               <div class="row-right inline">
                 <span class="row-amount">−Rp <AnimatedNumber value={tx.amount} /></span>
-                <button type="button" class="x-btn" aria-label="Hapus transaksi" onclick={() => removeTx(tx)}>✕</button>
+                {#if !viewer}
+                  <button type="button" class="x-btn" aria-label="Hapus transaksi" onclick={() => removeTx(tx)}>✕</button>
+                {/if}
               </div>
             </div>
           {:else}
@@ -363,6 +352,9 @@
           {/each}
         </div>
         <button type="button" class="ghost-pill wide history-all-btn" onclick={() => goto('/riwayat')}>Lihat semua riwayat</button>
+        {#if !viewer}
+          <a class="ghost-pill wide import-link" href="/impor" aria-label="Impor CSV">Impor CSV</a>
+        {/if}
       </div>
     {/if}
   {/if}

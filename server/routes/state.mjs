@@ -1,18 +1,18 @@
 import { Router } from 'express';
-import { money, normalizeMonth, monthStart, periodRange, validMonth, toTx } from '../db.mjs';
+import { money, normalizeMonth, monthStart, periodRange, validMonth, toTx, shiftMonthKey } from '../db.mjs';
 import { requireUser } from '../auth.mjs';
-import { ensureUserHousehold } from '../households.mjs';
-
-/** Shifts a YYYY-MM budget period key by whole months. */
-function shiftMonthKey(month, delta) {
-  const [y, m] = month.split('-').map(Number);
-  const d = new Date(y, m - 1 + delta, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-}
+import { ensureUserHousehold, requireHousehold } from '../households.mjs';
+import { subscribe } from '../events.mjs';
 
 export function stateRouter(pool) {
   const r = Router();
   const requireUserCtx = requireUser(pool);
+  const requireHouseholdCtx = requireHousehold(pool);
+
+  /** Server-sent change notifications for the user's household. */
+  r.get('/events', requireHouseholdCtx, (req, res) => {
+    subscribe(req.household.id, req, res);
+  });
 
   r.get('/health', async (_req, res) => {
     try {
@@ -58,6 +58,7 @@ export function stateRouter(pool) {
         { rows: allocations },
         { rows: defaultAccount },
         { rows: recentRows },
+        { rows: members },
         { rows: trendRows }
       ] = await Promise.all([
         // Month balance only: each month starts from zero, nothing carries over.
@@ -143,6 +144,13 @@ export function stateRouter(pool) {
            limit 5`,
           [householdId]
         ),
+        pool.query(
+          `select u.id, u.name, u.email, u.picture, hm.role
+           from household_members hm join users u on u.id = hm.user_id
+           where hm.household_id = $1
+           order by hm.joined_at`,
+          [householdId]
+        ),
         // Spending per prior budget period, grouped by category (uncategorized rows kept).
         pool.query(
           `with periods as (
@@ -197,7 +205,7 @@ export function stateRouter(pool) {
 
       res.json({
         month,
-        household,
+        household: { ...household, members },
         // Fall back to the first active account (same rule as the client's
         // defaultAccountOf) so a new household's Tunai starts out selected.
         defaultAccountId,

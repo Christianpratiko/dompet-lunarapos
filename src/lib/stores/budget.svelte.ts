@@ -37,6 +37,25 @@ export const budget = $state<{
   error: null
 });
 
+export const VIEWER_ERROR = 'Peran Anda hanya bisa melihat data.';
+export const OWNER_ERROR = 'Hanya pemilik yang bisa melakukan ini.';
+
+export function isViewer(): boolean {
+  return budget.state.household?.role === 'viewer';
+}
+
+export function isOwner(): boolean {
+  return budget.state.household?.role === 'owner';
+}
+
+export function requireEditor(): void {
+  if (isViewer()) throw new Error(VIEWER_ERROR);
+}
+
+export function requireOwner(): void {
+  if (!isOwner()) throw new Error(OWNER_ERROR);
+}
+
 let loadSeq = 0;
 let lastRequestedMonth = budget.state.month;
 
@@ -114,11 +133,13 @@ function syncAutoAllocation(state: BudgetState): BudgetState {
 }
 
 export async function addPlanItem(group: CategoryGroup, name: string, planned: number): Promise<void> {
+  requireEditor();
   const saved = await api.addCategory({ name, group, planned, month: budget.state.month });
   budget.state = syncAutoAllocation({ ...budget.state, categories: [...budget.state.categories, saved] });
 }
 
 export async function renamePlanItem(id: string, name: string): Promise<void> {
+  requireEditor();
   await api.renameCategory(id, name);
   budget.state = {
     ...budget.state,
@@ -127,6 +148,7 @@ export async function renamePlanItem(id: string, name: string): Promise<void> {
 }
 
 export async function setPlanned(id: string, planned: number): Promise<void> {
+  requireEditor();
   const { month } = budget.state;
   await api.setPlanned(id, planned, month);
   budget.state = syncAutoAllocation({
@@ -136,6 +158,7 @@ export async function setPlanned(id: string, planned: number): Promise<void> {
 }
 
 export async function deletePlanItem(id: string): Promise<void> {
+  requireEditor();
   await api.deleteCategory(id, budget.state.month);
   // The category is shared across months and may still hold transactions here,
   // so let the server decide what this month shows.
@@ -145,6 +168,7 @@ export async function deletePlanItem(id: string): Promise<void> {
 }
 
 export async function setFixedActual(id: string, actual: number, accountId?: string): Promise<void> {
+  requireEditor();
   await api.setFixedActual(id, actual, budget.state.month, accountId);
   if (!(await load(budget.state.month, { quiet: true }))) {
     throw new Error(budget.error ?? 'Gagal memuat data terbaru.');
@@ -155,6 +179,7 @@ export async function copyPlanToMonth(
   to: string,
   opts?: { from?: string; keepAmounts?: boolean }
 ): Promise<void> {
+  requireEditor();
   const from = opts?.from ?? budget.state.month;
   await api.copyMonth(from, to, opts?.keepAmounts);
   if (!(await load(to, { quiet: true }))) {
@@ -163,6 +188,7 @@ export async function copyPlanToMonth(
 }
 
 export async function applyPlanSuggestion(s: PlanSuggestion): Promise<void> {
+  requireEditor();
   const { month } = budget.state;
   const items = [
     ...s.income.map((item) => ({ group: 'income' as const, ...item })),
@@ -196,6 +222,7 @@ export async function recordTransaction(input: {
   note: string;
   occurredOn?: string;
 }): Promise<Transaction> {
+  requireEditor();
   const occurredOn = input.occurredOn ?? todayISO();
   const clientId = uid();
   let saved: Transaction;
@@ -243,6 +270,7 @@ export async function recordTransaction(input: {
 }
 
 export async function updateTransaction(id: string, patch: TxPatch): Promise<Transaction> {
+  requireEditor();
   const prev = budget.state.transactions.find((t) => t.id === id);
   if (!prev) throw new Error('Data tidak ditemukan.');
   const next: Transaction = {
@@ -279,6 +307,7 @@ export async function updateTransaction(id: string, patch: TxPatch): Promise<Tra
 }
 
 export async function removeTransaction(id: string): Promise<Transaction | null> {
+  requireEditor();
   const removed = budget.state.transactions.find((t) => t.id === id);
   if (removed) {
     if (removed.pending) {
@@ -301,6 +330,7 @@ export async function removeTransaction(id: string): Promise<Transaction | null>
 }
 
 export async function restoreTransaction(tx: Transaction): Promise<void> {
+  requireEditor();
   const queuedDelete = outbox.ops.find((op) => op.type === 'delete' && op.txId === tx.id);
   let restored: Transaction;
   if (queuedDelete) {
@@ -317,6 +347,7 @@ export async function restoreTransaction(tx: Transaction): Promise<void> {
 }
 
 export async function syncPending(): Promise<boolean> {
+  if (isViewer()) return false;
   if (outbox.ops.length === 0) return false;
   const changed = await flushOutbox();
   const created = [...outbox.createdIds];
@@ -332,6 +363,7 @@ export async function createAccount(input: {
   color?: AccountColor | null;
   allocation?: number;
 }): Promise<Account> {
+  requireEditor();
   const saved = await api.createAccount({ ...input, month: budget.state.month });
   budget.state = {
     ...budget.state,
@@ -345,6 +377,7 @@ export async function updateAccount(
   id: string,
   input: { name?: string; kind?: Account['kind']; color?: AccountColor | null; allocation?: number }
 ): Promise<void> {
+  requireEditor();
   await api.updateAccount(id, { ...input, month: budget.state.month });
   budget.state = {
     ...budget.state,
@@ -362,6 +395,7 @@ export async function updateAccount(
 }
 
 export async function deleteAccount(id: string): Promise<void> {
+  requireEditor();
   await api.deleteAccount(id);
   budget.state = {
     ...budget.state,
@@ -372,6 +406,7 @@ export async function deleteAccount(id: string): Promise<void> {
 
 /** Sets (or clears, with null) the signed-in user's default account for new entries. */
 export async function setDefaultAccount(accountId: string | null): Promise<void> {
+  requireEditor();
   const res = await api.setDefaultAccount(accountId);
   budget.state = { ...budget.state, defaultAccountId: res.accountId };
 }
@@ -387,11 +422,13 @@ export async function leaveHousehold(id: string): Promise<void> {
 }
 
 export async function deleteHousehold(id: string): Promise<void> {
+  requireOwner();
   await api.deleteHousehold(id);
   await load(budget.state.month);
 }
 
 export async function renameHousehold(id: string, name: string): Promise<void> {
+  requireOwner();
   const res = await api.renameHousehold(id, name);
   if (budget.state.household?.id === id) {
     budget.state = { ...budget.state, household: { ...budget.state.household, name: res.name } };
@@ -399,6 +436,7 @@ export async function renameHousehold(id: string, name: string): Promise<void> {
 }
 
 export async function setHouseholdCycleStartDay(id: string, day: number): Promise<void> {
+  requireOwner();
   const res = await api.setHouseholdCycle(id, day);
   if (budget.state.household?.id === id) {
     budget.state = {
