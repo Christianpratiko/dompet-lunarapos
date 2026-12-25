@@ -148,7 +148,7 @@
       </div>
       <div class="metric separated">
         <span class="metric-head">
-          <span class="metric-label">Sisa Anggaran</span>
+          <span class="metric-label">Sisa</span>
           <button
             type="button"
             class="metric-copy"
