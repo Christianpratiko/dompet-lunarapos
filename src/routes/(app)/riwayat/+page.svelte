@@ -9,20 +9,13 @@
   import { DUR, STAGGER_MS, easeAppleOut } from '$lib/motion';
   import { motionPrefs } from '$lib/motionState.svelte';
   import { formatNumber, parseAmount, shortDate, txActors } from '$lib/money';
-  import { amountInput } from '$lib/amountInput';
-  import type { HistoryCategoryTotal, HistorySort, HistoryTransaction, HouseholdMember } from '$lib/types';
+  import { historyFilter, resetHistoryFilter } from '$lib/stores/historyFilter.svelte';
+  import type { HistoryCategoryTotal, HistorySort, HistoryTransaction } from '$lib/types';
   import type { Shell } from '$lib/shell';
 
   const shell = getContext<Shell>('shell');
 
-  let fromMonth = $state('');
-  let toMonth = $state('');
-  let accountId = $state('');
-  let categoryId = $state('');
   let q = $state('');
-  let minAmount = $state('');
-  let maxAmount = $state('');
-  let sort = $state<HistorySort>('date_desc');
   let rows = $state<HistoryTransaction[]>([]);
   let total = $state(0);
   let totalAmount = $state(0);
@@ -50,21 +43,43 @@
   const accounts = $derived(budget.state.accounts);
   const categories = $derived(budget.state.categories);
 
-  let members = $state<HouseholdMember[] | null>(null);
-  $effect(() => {
-    let cancelled = false;
-    void api
-      .households()
-      .then((res) => {
-        if (cancelled) return;
-        const active = res.households.find((h) => h.id === res.activeId) ?? res.households[0];
-        members = active?.members ?? [];
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
+  const members = $derived(budget.state.household?.members ?? null);
+
+  function formatMonthShort(month: string): string {
+    const [y, m] = month.split('-').map(Number);
+    return new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'short', year: 'numeric' });
+  }
+
+  const activeChips = $derived.by(() => {
+    const chips: Array<{ key: string; label: string; clear: () => void }> = [];
+    if (historyFilter.fromMonth) {
+      chips.push({ key: 'from', label: `Dari ${formatMonthShort(historyFilter.fromMonth)}`, clear: () => { historyFilter.fromMonth = ''; } });
+    }
+    if (historyFilter.toMonth) {
+      chips.push({ key: 'to', label: `Sampai ${formatMonthShort(historyFilter.toMonth)}`, clear: () => { historyFilter.toMonth = ''; } });
+    }
+    if (historyFilter.accountId) {
+      const name = accounts.find((a) => a.id === historyFilter.accountId)?.name ?? 'Rekening';
+      chips.push({ key: 'account', label: `Rekening: ${name}`, clear: () => { historyFilter.accountId = ''; } });
+    }
+    if (historyFilter.categoryId) {
+      const name = categories.find((c) => c.id === historyFilter.categoryId)?.name ?? 'Kategori';
+      chips.push({ key: 'category', label: `Kategori: ${name}`, clear: () => { historyFilter.categoryId = ''; } });
+    }
+    if (historyFilter.minAmount) {
+      chips.push({ key: 'min', label: `Min Rp ${formatNumber(Number(historyFilter.minAmount))}`, clear: () => { historyFilter.minAmount = ''; } });
+    }
+    if (historyFilter.maxAmount) {
+      chips.push({ key: 'max', label: `Maks Rp ${formatNumber(Number(historyFilter.maxAmount))}`, clear: () => { historyFilter.maxAmount = ''; } });
+    }
+    return chips;
   });
+  const filterCount = $derived(activeChips.length);
+
+  function clearSearch() {
+    q = '';
+    scheduleSearch();
+  }
 
   function actorName(row: HistoryTransaction): string {
     const actor = txActors(row, members, auth.user?.id ?? null).created;
@@ -85,14 +100,14 @@
     const nextOffset = reset ? 0 : offset;
     try {
       const res = await api.history({
-        from: fromMonth ? `${fromMonth}-01` : undefined,
-        to: toMonth ? monthEnd(toMonth) : undefined,
-        accountId: accountId || undefined,
-        categoryId: categoryId || undefined,
+        from: historyFilter.fromMonth ? `${historyFilter.fromMonth}-01` : undefined,
+        to: historyFilter.toMonth ? monthEnd(historyFilter.toMonth) : undefined,
+        accountId: historyFilter.accountId || undefined,
+        categoryId: historyFilter.categoryId || undefined,
         q: q.trim() || undefined,
-        minAmount: minAmount.trim() === '' ? undefined : parseAmount(minAmount),
-        maxAmount: maxAmount.trim() === '' ? undefined : parseAmount(maxAmount),
-        sort,
+        minAmount: historyFilter.minAmount.trim() === '' ? undefined : parseAmount(historyFilter.minAmount),
+        maxAmount: historyFilter.maxAmount.trim() === '' ? undefined : parseAmount(historyFilter.maxAmount),
+        sort: historyFilter.sort,
         limit: PAGE,
         offset: nextOffset
       });
@@ -124,7 +139,7 @@
   }
 
   function toggleCategory(id: string) {
-    categoryId = categoryId === id ? '' : id;
+    historyFilter.categoryId = historyFilter.categoryId === id ? '' : id;
   }
 
   // Filter changes reload immediately; q/min/max debounce. Untrack the fetch:
@@ -142,7 +157,16 @@
   } | null = null;
 
   $effect(() => {
-    const current = { fromMonth, toMonth, accountId, categoryId, sort, q, minAmount, maxAmount };
+    const current = {
+      fromMonth: historyFilter.fromMonth,
+      toMonth: historyFilter.toMonth,
+      accountId: historyFilter.accountId,
+      categoryId: historyFilter.categoryId,
+      sort: historyFilter.sort,
+      q,
+      minAmount: historyFilter.minAmount,
+      maxAmount: historyFilter.maxAmount
+    };
     const prev = lastQuery;
     lastQuery = current;
     if (!prev) {
@@ -187,76 +211,77 @@
 
   onDestroy(() => {
     if (searchTimer) clearTimeout(searchTimer);
+    historyFilter.open = false;
   });
 </script>
 
 <section class="view">
-  <div class="list-card history-filters">
-    <div class="form-row">
-      <label for="history-from">Dari Bulan</label>
-      <input id="history-from" type="month" bind:value={fromMonth} placeholder="Semua" />
-    </div>
-    <div class="form-row">
-      <label for="history-to">Sampai Bulan</label>
-      <input id="history-to" type="month" bind:value={toMonth} placeholder="Semua" />
-    </div>
-    <div class="form-row">
-      <label for="history-account">Rekening</label>
-      <select id="history-account" bind:value={accountId}>
-        <option value="">Semua</option>
-        {#each accounts as a (a.id)}
-          <option value={a.id}>{a.name}</option>
-        {/each}
-      </select>
-    </div>
-    <div class="form-row">
-      <label for="history-category">Pos Anggaran</label>
-      <select id="history-category" bind:value={categoryId}>
-        <option value="">Semua</option>
-        {#each categories as c (c.id)}
-          <option value={c.id}>{c.name}</option>
-        {/each}
-      </select>
-    </div>
-    <div class="form-row">
-      <label for="history-min">Nominal Min</label>
-      <input
-        id="history-min"
-        type="text"
-        inputmode="numeric"
-        placeholder="Tanpa batas"
-        use:amountInput={{ value: minAmount, oninput: (v) => (minAmount = v) }}
-      />
-    </div>
-    <div class="form-row">
-      <label for="history-max">Nominal Max</label>
-      <input
-        id="history-max"
-        type="text"
-        inputmode="numeric"
-        placeholder="Tanpa batas"
-        use:amountInput={{ value: maxAmount, oninput: (v) => (maxAmount = v) }}
-      />
-    </div>
-    <div class="form-row">
-      <label for="history-sort">Urutkan</label>
-      <select id="history-sort" bind:value={sort}>
-        <option value="date_desc">Terbaru</option>
-        <option value="date_asc">Terlama</option>
-        <option value="amount_desc">Terbesar</option>
-        <option value="amount_asc">Terkecil</option>
-      </select>
-    </div>
-    <div class="form-row">
-      <label for="history-q">Cari</label>
+  <div class="history-controls">
+    <div class="history-search">
+      <label class="sr-only" for="history-q">Cari transaksi</label>
+      <svg class="history-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="M20 20l-3.2-3.2" />
+      </svg>
       <input
         id="history-q"
         type="search"
         placeholder="Cari catatan atau kategori"
+        autocomplete="off"
         bind:value={q}
         oninput={scheduleSearch}
       />
+      {#if q}
+        <button type="button" class="history-search-clear" aria-label="Hapus pencarian" onclick={clearSearch}>✕</button>
+      {/if}
     </div>
+
+    <div class="history-toolbar">
+      <button
+        type="button"
+        class="history-filter-btn"
+        class:active={filterCount > 0}
+        aria-haspopup="dialog"
+        aria-expanded={historyFilter.open}
+        aria-label={filterCount > 0 ? `Filter riwayat, ${filterCount} aktif` : 'Filter riwayat'}
+        onclick={() => (historyFilter.open = true)}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 6h16M7 12h10M10 18h4" />
+        </svg>
+        <span>Filter</span>
+        {#if filterCount > 0}
+          <span class="history-filter-count" aria-hidden="true">{filterCount}</span>
+        {/if}
+      </button>
+      <div class="history-sort-wrap">
+        <label class="sr-only" for="history-sort">Urutkan</label>
+        <select id="history-sort" class="history-sort-select" bind:value={historyFilter.sort}>
+          <option value="date_desc">Terbaru</option>
+          <option value="date_asc">Terlama</option>
+          <option value="amount_desc">Terbesar</option>
+          <option value="amount_asc">Terkecil</option>
+        </select>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+      </div>
+    </div>
+
+    {#if activeChips.length > 0}
+      <div class="history-active-chips" role="group" aria-label="Filter aktif">
+        {#each activeChips as chip (chip.key)}
+          <button
+            type="button"
+            class="history-active-chip"
+            aria-label={`Hapus filter ${chip.label}`}
+            onclick={chip.clear}
+          >
+            <span>{chip.label}</span>
+            <span class="history-chip-x" aria-hidden="true">✕</span>
+          </button>
+        {/each}
+        <button type="button" class="history-clear-all" onclick={resetHistoryFilter}>Hapus semua</button>
+      </div>
+    {/if}
   </div>
 
   {#if error}
@@ -290,8 +315,8 @@
             <button
               type="button"
               class="ghost-pill history-chip"
-              class:active={categoryId === catId}
-              aria-pressed={categoryId === catId}
+              class:active={historyFilter.categoryId === catId}
+              aria-pressed={historyFilter.categoryId === catId}
               onclick={() => toggleCategory(catId)}
             >
               <span class="history-chip-name">{cat.name}</span>
@@ -311,7 +336,6 @@
   <div class="section">
     <div class="section-head">
       <h2>Riwayat Transaksi</h2>
-      <span class="tnum muted-small">{total} transaksi</span>
     </div>
     <div class="list-card">
       {#each rows as row, i (row.id)}

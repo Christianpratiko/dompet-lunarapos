@@ -273,6 +273,14 @@ Reference values are CSS px at the default root size; implementation uses the
   a 40px hit area) over a `.list-card` whose rows edit name/amount inline.
   Family and account rows share the bottom `.list-card`; family is a full-row
   button and logout stays a ghost pill. No page heading; the dock marks the tab.
+- **Riwayat (history):** one search field at the top, then a single toolbar
+  row with a pill `Filter` button (count badge when filters are active) and a
+  compact sort select. All range/account/category/amount filters live in a
+  bottom sheet (`HistoryFilterSheet`, opened from the toolbar) with quick
+  period presets and stacked form rows; active filters collapse into removable
+  chips under the toolbar plus `Hapus semua`. The summary card carries total
+  spend and count; per-category totals are a single horizontally scrolling
+  chip row (`ketuk untuk filter`), not a wrapping wall of pills.
 - **Family management sheet:** compact name card with an inline `Simpan`
   button; member rows use a trailing role tag on the email line and a 30px
   remove icon instead of a stacked text action. `+ Undang` sits in the members

@@ -28,6 +28,8 @@
   import FixedActualSheet from '$lib/components/sheets/FixedActualSheet.svelte';
   import EditTransactionSheet from '$lib/components/sheets/EditTransactionSheet.svelte';
   import MonthSheet from '$lib/components/sheets/MonthSheet.svelte';
+  import HistoryFilterSheet from '$lib/components/sheets/HistoryFilterSheet.svelte';
+  import { historyFilter } from '$lib/stores/historyFilter.svelte';
   import FamilySheet from '$lib/components/sheets/FamilySheet.svelte';
   import InstallSheet from '$lib/components/sheets/InstallSheet.svelte';
   import OnboardingView from '$lib/components/views/OnboardingView.svelte';
@@ -84,7 +86,8 @@
       editTx !== null ||
       monthOpen ||
       familyOpen ||
-      installOpen
+      installOpen ||
+      historyFilter.open
   );
   const skeletonMotion = $derived({ duration: motionPrefs.reduced ? 0 : DUR.fast });
 
@@ -285,6 +288,7 @@
   onDestroy(() => {
     cleanupOutbox?.();
     cleanupOutbox = null;
+    historyFilter.open = false;
     stopRealtime();
   });
 
@@ -309,10 +313,12 @@
     }
   });
 
-  // Layout persists across tab routes: reset the scroll container on navigation.
+  // Layout persists across tab routes: reset the scroll container on navigation,
+  // and close the history filter sheet when leaving its route.
   $effect(() => {
-    page.url.pathname;
+    const path = page.url.pathname;
     if (scrollEl) scrollEl.scrollTop = 0;
+    if (path !== '/riwayat') historyFilter.open = false;
   });
 
   async function changeMonth(delta: number) {
@@ -596,6 +602,9 @@
     {/if}
     {#if familyOpen && data.household}
       <FamilySheet onClose={() => (familyOpen = false)} onActiveChanged={handleHouseholdChanged} />
+    {/if}
+    {#if historyFilter.open && data.household && page.url.pathname === '/riwayat'}
+      <HistoryFilterSheet onClose={() => (historyFilter.open = false)} />
     {/if}
     {#if installOpen}
       <InstallSheet onClose={() => (installOpen = false)} />

@@ -163,7 +163,4 @@
 
   /* ---- history link ---- */
   .history-all-btn { margin-top: 2px; }
-  .history-filters { padding: 0; }
-  .history-filters .form-row { padding: 13px 16px; }
-  .history-filters .form-row + .form-row { border-top: 1px solid var(--border-soft); }
   .history-error { margin: 0; }
