@@ -84,6 +84,25 @@
   .metric.separated { border-left: 1px solid var(--border-soft); padding-left: 12px; }
   .metric-label { font-size: 0.6875rem; color: var(--meta); }
   .metric-value { font-size: 0.8125rem; font-weight: 600; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .metric-line { display: flex; align-items: center; gap: 2px; min-width: 0; margin-top: 2px; }
+  .metric-line .metric-value { margin-top: 0; min-width: 0; }
+  .metric-copy {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--meta);
+  }
+  .metric-copy svg { width: 0.8125rem; height: 0.8125rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  @media (hover: hover) {
+    .metric-copy:hover:not(:disabled) { color: var(--fg); background: color-mix(in srgb, var(--fg) 6%, transparent); }
+  }
 
   .segmented {
     position: relative;

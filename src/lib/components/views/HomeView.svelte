@@ -63,6 +63,17 @@
 
   const usageStatus = $derived(budgetStatus(summary.totalPlanned, summary.totalActual));
   const trend = $derived(trendInsight(data));
+  const remaining = $derived(summary.totalPlanned - summary.totalActual);
+
+  async function copyRemaining() {
+    const text = `Rp ${formatNumber(remaining)}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Sisa anggaran disalin');
+    } catch {
+      showToast('Gagal menyalin sisa anggaran', 'error');
+    }
+  }
 
   const cycleDay = $derived(data.household?.cycleStartDay ?? 1);
   const viewer = $derived(isViewer());
@@ -137,7 +148,21 @@
       </div>
       <div class="metric separated">
         <span class="metric-label">Sisa Anggaran</span>
-        <span class="metric-value" class:red={summary.totalPlanned - summary.totalActual < 0}><AnimatedNumber animateOnMount={intro} value={summary.totalPlanned - summary.totalActual} /></span>
+        <span class="metric-line">
+          <span class="metric-value" class:red={remaining < 0}><AnimatedNumber animateOnMount={intro} value={remaining} /></span>
+          <button
+            type="button"
+            class="metric-copy"
+            aria-label="Salin sisa anggaran"
+            title="Salin sisa anggaran"
+            onclick={copyRemaining}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="9" width="11" height="11" rx="2" />
+              <path d="M5 15V6a2 2 0 012-2h9" />
+            </svg>
+          </button>
+        </span>
       </div>
     </div>
   </div>
