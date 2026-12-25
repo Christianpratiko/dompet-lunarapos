@@ -125,7 +125,8 @@ lists so `--border` stays meaningful.
 
 `<html data-theme="light|dark">` is set before first paint (inline script in
 `src/app.html`) and kept in sync by `src/lib/stores/theme.svelte.ts`
-(`system` default, `light`, `dark`; pref stored in `localStorage["theme"]`).
+(follows OS `prefers-color-scheme` until toggled; the `Dark Mode` switch
+stores `light`/`dark` in `localStorage["theme"]`).
 Dark mode only overrides tokens on `:root[data-theme="dark"]` with
 `color-scheme: dark`; components keep consuming tokens.
 
@@ -147,8 +148,8 @@ themes). `--brand-tile-bg` stays white in both themes so the logo's dark
 outline never sits directly on black. `--toast-bg`/`--toast-fg` and
 `--on-fg` are inverted-surface tokens (toast, checked pills, selected cells).
 Status colors keep their hues with dark-safe values (`--success #30d158`,
-`--warning #ff9f0a`, `--danger #ff453a`). The theme picker lives in the
-Rencana settings list (`Sistem / Terang / Gelap`).
+`--warning #ff9f0a`, `--danger #ff453a`). The `Dark Mode` switch lives in the
+Rencana settings list (`role="switch"`).
 
 ### Semantic (app extension)
 

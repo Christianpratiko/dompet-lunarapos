@@ -121,7 +121,7 @@
     width: calc((100% - 8px) / 3);
     border-radius: var(--radius-pill);
     background: var(--bg);
-    box-shadow: var(--elev-soft);
+    box-shadow: var(--elev-thumb);
     transform: translateX(calc(var(--seg-index, 0) * 100%));
     pointer-events: none;
   }
